@@ -28,6 +28,7 @@ Mỗi thuật ngữ có **một** tên tiếng Anh dùng trong code. Một từ 
 | `Category` | Danh mục | Nhóm sản phẩm, có thể có danh mục cha (Giày → Chạy bộ) | Aggregate root |
 | `Product` | Sản phẩm (mẫu) | Một mẫu giày hoặc quần áo, gồm nhiều biến thể | Aggregate root |
 | `ProductVariant` | Biến thể | Một tổ hợp size × màu của sản phẩm, có SKU và giá riêng. **Thứ khách thật sự mua** | Entity con của `Product` |
+| `priceFrom` | Giá từ | Giá thấp nhất trong các biến thể của một sản phẩm. Danh sách hiện "Từ 1.290.000 ₫", lọc và sắp xếp theo giá đều dùng giá này | Thuộc tính của view danh sách |
 | `Sku` | Mã SKU | Mã định danh biến thể, duy nhất toàn hệ thống (`AR-BLK-42`) | Value object |
 | `Size` | Cỡ | Cỡ giày (`40`–`46`) hoặc cỡ áo (`S`–`XXL`) | Value object |
 | `Color` | Màu | Tên màu đã chuẩn hóa (`black`) | Value object |
