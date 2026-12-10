@@ -67,6 +67,17 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
+  {
+    // Mọi request đi qua client trong lib/ để có chung CSRF, cookie và ApiError (coding-conventions mục 13)
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/lib/**", "src/**/*.test.{ts,tsx}", "src/test/**"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        { name: "fetch", message: "Gọi API qua lib/api-client.ts hoặc lib/browser-api-client.ts." },
+      ],
+    },
+  },
   prettier,
   globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "src/types/api.d.ts"]),
 ]);
