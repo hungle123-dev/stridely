@@ -2,6 +2,7 @@ package com.stridely.catalog.adapter.in.web;
 
 import com.stridely.catalog.application.view.ProductDetailView;
 import com.stridely.shared.adapter.in.web.MoneyResponse;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,7 +43,9 @@ record ProductDetailResponse(
         }
     }
 
-    record ProductImageResponse(String url, String color) {
+    /** @param color {@code null} là ảnh chung cho mọi màu */
+    record ProductImageResponse(
+            String url, @Schema(types = {"string", "null"}) String color) {
 
         static ProductImageResponse from(ProductDetailView.Image image) {
             return new ProductImageResponse(image.url(), image.color());
