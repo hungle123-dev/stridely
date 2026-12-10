@@ -27,8 +27,8 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | G0.08 Cây, BST | Cây danh mục (giày → chạy bộ → trail); B-tree là nền của index PostgreSQL | 1 | `categories.parent_id` | ⚪ |
 | G0.09 Heap | Hiểu cách Redis xóa key hết hạn; giải phóng hàng giữ quá hạn theo thứ tự hết hạn | 2 | Design doc drop | ⚪ |
 | G0.10 Trie | Gợi ý tên sản phẩm khi gõ ô tìm kiếm (autocomplete), so sánh với `LIKE 'abc%'` + index | 1–2 | `GET /products/suggestions` + benchmark | ⚪ |
-| G0.11 Graph | Lấy mọi danh mục con bằng BFS hoặc `WITH RECURSIVE`; sản phẩm liên quan | 1 | Query + test | ⚪ |
-| G0.12 Sắp xếp, tìm kiếm | Sắp theo giá, mới nhất; sắp xếp ổn định có cột phụ `id` | 1 | `GET /products?sort=` | ⚪ |
+| G0.11 Graph | Lấy mọi danh mục con bằng BFS hoặc `WITH RECURSIVE`; sản phẩm liên quan | 1 | Query + test | 🟡 |
+| G0.12 Sắp xếp, tìm kiếm | Sắp theo giá, mới nhất; sắp xếp ổn định có cột phụ `id` | 1 | `GET /products?sort=` | ✅ |
 | G0.13 Kỹ thuật giải thuật | Sliding window cho rate limit; tham lam/DP nếu làm "combo khuyến mãi tốt nhất" (tùy chọn) | 2 | Rate limiter | ⚪ |
 | G0.14 Hệ điều hành | Thread pool của Tomcat, virtual thread; process và container | 2–3 | ADR nếu bật virtual thread | ⚪ |
 | G0.15 Concurrency | **Race condition khi trừ tồn kho**: tái hiện bán vượt, rồi sửa | 1 | IT 50 luồng (NFR-01) | ⚪ |
@@ -39,11 +39,11 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 
 | Bài | Áp dụng ở Stridely | Bản | Bằng chứng | |
 |---|---|---|---|---|
-| G1.01 Git cơ bản | Repo, `.gitignore`, nhánh, remote GitHub | 0 | Lịch sử repo | ⚪ |
+| G1.01 Git cơ bản | Repo, `.gitignore`, nhánh, remote GitHub | 0 | Lịch sử repo | ✅ |
 | G1.02 Git nâng cao | Rebase trước PR, squash merge, giải conflict | 0+ | Lịch sử `main` thẳng | ⚪ |
 | G1.03 Branching, commit | GitHub Flow, Conventional Commits, SemVer, tag `v0.1.0` | 0 | [CONTRIBUTING.md](../CONTRIBUTING.md), hook `commit-msg` | 🟡 |
-| G1.04 Maven | `pom.xml`, Maven Wrapper, tách Surefire/Failsafe | 0 | `backend/pom.xml` | ⚪ |
-| G1.05 CI | GitHub Actions cho backend và frontend | 0 | `.github/workflows/` | ⚪ |
+| G1.04 Maven | `pom.xml`, Maven Wrapper, tách Surefire/Failsafe | 0 | `backend/pom.xml` | ✅ |
+| G1.05 CI | GitHub Actions cho backend và frontend | 0 | `.github/workflows/` | ✅ |
 | G1.06 Linux, CLI | Script tiện ích, thao tác trên VM khi deploy | 3 | `scripts/` | ⚪ |
 | G1.07 IDE, debugger | Debug luồng đặt hàng, breakpoint có điều kiện | 1 | — | ⚪ |
 | G1.08 Clean code | Tên rõ, method ngắn, không comment thừa | 0+ | Spotless, review | ⚪ |

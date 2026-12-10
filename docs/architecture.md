@@ -40,7 +40,7 @@ flowchart LR
     browser -- "① tải trang (HTML)" --> web
     web -- "① dữ liệu công khai: sản phẩm, danh mục<br/>fetch phía server, không token" --> api
     browser -- "② dữ liệu riêng: giỏ, đơn, địa chỉ, admin, đăng nhập<br/>JSON, Authorization: Bearer" --> api
-    api -- "JDBC (JPA)" --> db
+    api -- "JDBC: JPA (ghi), JdbcClient (đọc)" --> db
     api -. "bản 2" .-> redis
 ```
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | Proposed |
+| Trạng thái | Accepted |
 | Ngày | 2026-12-10 |
 | Liên quan | [architecture.md](../architecture.md) mục 4 · [coding-conventions.md](../coding-conventions.md) · G3.07, G3.08, G3.09 |
 

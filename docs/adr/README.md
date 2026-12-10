@@ -21,6 +21,6 @@ Không viết ADR cho quyết định nhỏ, dễ đổi: ghi trong mô tả PR 
 
 | # | Tiêu đề | Trạng thái | Ngày |
 |---|---|---|---|
-| [0001](0001-modular-monolith-hexagonal-ddd.md) | Modular monolith, hexagonal bên trong mỗi module, mô hình hóa theo DDD | Proposed | 2026-12-10 |
-| [0002](0002-tech-stack.md) | Tech stack: Spring Boot, Next.js, PostgreSQL trong một monorepo | Proposed | 2026-12-10 |
+| [0001](0001-modular-monolith-hexagonal-ddd.md) | Modular monolith, hexagonal bên trong mỗi module, mô hình hóa theo DDD | Accepted | 2026-12-10 |
+| [0002](0002-tech-stack.md) | Tech stack: Spring Boot, Next.js, PostgreSQL trong một monorepo | Accepted | 2026-12-10 |
 | [0003](0003-token-storage.md) | Access token trong bộ nhớ, refresh token trong cookie `HttpOnly` | Proposed | 2026-12-10 |

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Trạng thái | Proposed |
+| Trạng thái | Accepted |
 | Ngày | 2026-12-10 |
 | Liên quan | [PRD](../prd.md) mục 8, [architecture.md](../architecture.md) mục 2–3 |
 
@@ -49,6 +49,7 @@
 |---|---|
 | Ngôn ngữ backend | Java 25 (LTS) |
 | Framework backend | Spring Boot 4.x (bản mới nhất lúc tạo project): Web MVC, Data JPA, Security, Validation, Actuator |
+| Truy cập dữ liệu | Spring Data JPA cho **phía ghi** (aggregate, `@Version`, khóa); `JdbcClient` với SQL viết tay cho **phía đọc** (danh sách, chi tiết), trả thẳng view ([coding-conventions.md](../coding-conventions.md), adapter persistence) |
 | Build | Maven (dùng Maven Wrapper `./mvnw`) |
 | Migration | Flyway |
 | API docs | springdoc-openapi (Swagger UI) |
