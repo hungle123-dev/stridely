@@ -642,11 +642,26 @@ export function useSetItemQuantity() {
 | Component trình bày không gọi API; component "nối dây" (`CartView`) gọi hook rồi truyền props | Dễ test, dễ tái dùng |
 | Mỗi file một component chính; component phụ nhỏ được để cùng file | Dễ tìm |
 | Không tính tiền, không quyết định còn hàng; chỉ hiển thị `inStock`, `subtotal` server trả | Backend là nguồn sự thật |
-| Truy cập được: dùng phần tử ngữ nghĩa, `label` cho input, focus nhìn thấy được (shadcn/ui có sẵn) | Testing Library tìm theo role, cũng là test truy cập |
+| Truy cập được: dùng phần tử ngữ nghĩa, `label` cho input, focus nhìn thấy được | Testing Library tìm theo role, cũng là test truy cập |
+
+Component mà trang dùng đặt tên `<Thing>Section` (`ProductListSection`, `ProductDetailSection`) khi nó tự lo `<Suspense>` và error boundary; phần lấy dữ liệu bên trong là `<Thing>Content`. Form là `<Thing>Form`. Nhờ vậy trang chỉ ghép, không biết feature lấy dữ liệu thế nào.
+
+**Giao diện dùng chung** (`components/ui/`, `components/layout/`): mọi trang và feature dùng các component này thay vì tự viết class Tailwind, để cả site cùng màu, cùng cỡ, cùng trạng thái lỗi.
+
+| Cần | Dùng | Không viết |
+|---|---|---|
+| Khung trang, tiêu đề | `<Page title width>` | `<main>`, `<h1>` tự đặt class |
+| Nút | `<Button variant size>` (`primary`, `link`) | `<button className=...>` |
+| Ô nhập trong form | `<TextField label hint error>` | `<label>` + `<input>` + `<p>` lỗi tự ghép |
+| Ô nhập, ô chọn đơn lẻ | `<Input>`, `<Select>` | `<select className=...>` |
+| Lỗi chung của form | `<FormError>` | |
+| Đang tải, lỗi một phần trang | `<Loading label>`, `<SectionErrorBoundary message>` | `<p className="text-sm text-neutral-500">Đang tải...` |
+
+ESLint chặn `<button>`, `<select>`, `<main>` ngoài `components/ui` và `components/layout` (`no-restricted-syntax`). Màu chính là `neutral-900`, lỗi là `red-600`; thêm biến thể mới thì thêm vào component, không thêm class lẻ ở nơi dùng.
 
 ### 11.4. `schemas/`: Zod
 
-- Một schema cho mỗi form, suy ra kiểu bằng `z.infer`.
+- Một schema cho mỗi form, suy ra kiểu bằng `z.infer`. Luật dùng chung giữa các form (email, độ dài mật khẩu) để ở một file `<thing>.schema.ts` riêng (`credentials.schema.ts`), không import chéo giữa hai schema form.
 - Giới hạn **chép từ** luật backend để báo lỗi sớm (số lượng 1–10, mật khẩu ≥ 8 ký tự); backend vẫn kiểm lại.
 
 ```ts
@@ -672,7 +687,7 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
   const setQuantity = useSetItemQuantity();
 
   const onSubmit = form.handleSubmit((values) =>
-    setQuantity.mutate({ variantId, ...values }, { onError: (e) => applyProblemToForm(e, form) }));
+    setQuantity.mutate({ variantId, ...values }, { onError: (e) => applyProblemToForm(e, form.setError) }));
 
   return (/* <form onSubmit={onSubmit}> ... */);
 }
@@ -681,13 +696,13 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
 - `applyProblemToForm` (trong `lib/`) đọc `ApiError`: `422` → `form.setError(field, message)` theo `errors[]`; lỗi khác → `form.setError('root', ...)`.
 - Nút submit bị vô hiệu khi đang gửi. Nút "Đặt hàng" sinh `Idempotency-Key` **một lần** khi mở trang checkout và giữ nguyên khi gửi lại ([api.md](api.md) mục 1.4).
 
-## 13. Gọi API và lỗi (`lib/api-client.ts`, `lib/browser-api-client.ts`)
+## 13. Gọi API và lỗi (`lib/server-api-client.ts`, `lib/browser-api-client.ts`)
 
 Hai client theo hai đường gọi API ([architecture.md](architecture.md) mục 2):
 
 | Client | Chạy ở | Dùng cho | Khác biệt |
 |---|---|---|---|
-| `apiClient` (`api-client.ts`, `server-only`) | Server Next.js | Dữ liệu công khai (catalog) | URL nội bộ `STRIDELY_API_URL`, không cookie |
+| `serverApiClient` (`server-api-client.ts`, `server-only`) | Server Next.js | Dữ liệu công khai (catalog) | URL nội bộ `STRIDELY_API_URL`, không cookie |
 | `browserApiClient` (`browser-api-client.ts`) | Trình duyệt | Dữ liệu riêng, đăng nhập | URL công khai `NEXT_PUBLIC_API_URL`, cookie session, CSRF |
 
 - Không gọi `fetch` thẳng ngoài `lib/` (ESLint `no-restricted-globals`).
@@ -716,7 +731,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 | Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
-| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts`, `lib/public-env.ts` kiểm bằng Zod | G8.04 |
+| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/server-env.ts`, `lib/public-env.ts` kiểm bằng Zod | G8.04 |
 | Ẩn nút admin chỉ là giao diện; quyền do backend kiểm | G8.03 |
 | Ảnh sản phẩm qua `next/image` với `remotePatterns` giới hạn domain | G8.01 |
 
@@ -726,7 +741,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 |---|---|
 | Hàm thuần, schema | Vitest, file `.test.ts` cạnh code |
 | Component | Testing Library: tìm theo **role** và text người dùng thấy (`getByRole('button', { name: 'Thêm vào giỏ' })`), không theo class hay test id trừ khi bắt buộc |
-| Mock API | **MSW** ở `test/msw/handlers.ts`; không mock `apiClient` hay hook |
+| Mock API | **MSW** ở `test/msw/handlers.ts`; không mock client API hay hook |
 | E2E | Playwright ở `e2e/`, chạy với backend thật; mỗi test tự tạo dữ liệu qua API |
 
 Tên test mô tả hành vi, có ID yêu cầu khi liên quan:

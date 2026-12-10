@@ -56,7 +56,7 @@ Không thể test hết, nên ưu tiên theo **khả năng xảy ra × mức ả
 | 6 | Thời gian qua `Clock` inject, test dùng `Clock.fixed` | Không `Thread.sleep`, không test chập chờn (G5.01 mục 11) | |
 | 7 | Không dùng `@SpringBootTest` cho mọi thứ | Chậm, lỗi khó khoanh vùng (G4.03 mục 10) | |
 | 8 | Coverage: báo cáo JaCoCo, chưa đặt ngưỡng cứng ở bản 1 | Đặt ngưỡng sớm dễ dẫn tới test vô dụng để đủ số. Bản 2 thêm `jacoco:check` chống tụt coverage | Ngưỡng 80% ngay |
-| 9 | Frontend mock API bằng **MSW**, không mock `apiClient` hay hook | Test đi qua đúng code thật gồm cả parse Problem Details; đổi thư viện fetch không phải sửa test | |
+| 9 | Frontend mock API bằng **MSW**, không mock client API hay hook | Test đi qua đúng code thật gồm cả parse Problem Details; đổi thư viện fetch không phải sửa test | |
 | 10 | E2E chạy với backend thật (Docker Compose), không mock | E2E là chỗ duy nhất kiểm cả hai phía cùng nhau (G5.04) | |
 
 ## 5. Mỗi story cần test gì (G5.01 mục 13.4)

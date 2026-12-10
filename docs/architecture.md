@@ -443,11 +443,10 @@ frontend/
     ├── features/
     │   ├── catalog/
     │   │   ├── index.ts                    API công khai của feature
-    │   │   ├── api/
-    │   │   │   ├── get-products.ts         hàm fetch (dùng được cả ở server) + queryOptions
-    │   │   │   └── get-product.ts
-    │   │   ├── components/                 ProductCard, ProductGrid, ProductFilters, VariantPicker, AddToCartButton
-    │   │   ├── lib/                        product-filters.ts: đọc/ghi bộ lọc trên URL (hàm thuần)
+    │   │   ├── api/                        get-categories.ts, get-products.ts, get-product.ts (server-only)
+    │   │   ├── components/                 CategorySection, ProductListSection, ProductDetailSection (trang dùng);
+    │   │   │                               ProductFilters, ProductGrid, ProductCard, VariantPicker, AddToCartButton...
+    │   │   ├── lib/                        product-search.ts: đọc/ghi bộ lọc trên URL; variant-selection.ts (hàm thuần)
     │   │   └── types.ts                    kiểu riêng của giao diện (nếu khác kiểu API)
     │   ├── cart/
     │   │   ├── index.ts
@@ -461,24 +460,23 @@ frontend/
     │   │   ├── index.ts
     │   │   ├── api/                        get-me.ts (getMe, useMe: GET /me), log-in.ts, register.ts, log-out.ts, keys.ts
     │   │   ├── components/                 LogInForm, RegisterForm, UserMenu (RequireAuth thêm ở US-04)
-    │   │   ├── schemas/                    email.schema.ts, log-in.schema.ts, register.schema.ts
-    │   │   └── lib/next-path-from-url.ts   trang quay về sau khi đăng nhập
+    │   │   ├── schemas/                    credentials.schema.ts (luật chung email, mật khẩu), log-in.schema.ts, register.schema.ts
+    │   │   └── lib/next-path.ts            trang quay về sau khi đăng nhập, chặn open redirect
     │   ├── orders/                         api/ (place-order, get-orders, get-order, cancel-order), components/, schemas/
     │   ├── account/                        địa chỉ giao hàng
     │   └── admin/                          products/, orders/ (cùng khuôn api/components/schemas)
     │
     ├── components/
-    │   ├── text-field.tsx, form-error.tsx, submit-button.tsx   phần form dùng chung
-    │   └── layout/site-header.tsx          nhận UserMenu qua prop (components/ không import feature)
+    │   ├── ui/                             Button, Input, Select, TextField, FormError, Loading, SectionErrorBoundary
+    │   └── layout/                         Page (khung mọi trang), SiteHeader (nhận UserMenu qua prop)
     ├── lib/
-    │   ├── api-client.ts                   server Next.js → API: dữ liệu công khai, ném ApiError
+    │   ├── server-api-client.ts            server Next.js → API: dữ liệu công khai, ném ApiError
     │   ├── browser-api-client.ts           trình duyệt → API: credentials: 'include', header X-XSRF-TOKEN, ném ApiError
     │   ├── api-error.ts                    class ApiError(problem, retryAfterSeconds): đọc Problem Details
     │   ├── problem-messages.ts             câu báo lỗi cho từng problem.type
     │   ├── apply-problem-to-form.ts        422 → lỗi dưới đúng ô, lỗi khác → đầu form
-    │   ├── safe-next-path.ts               chặn open redirect ở ?next=
     │   ├── query-client.ts                 cấu hình TanStack Query (retry, staleTime)
-    │   ├── env.ts, public-env.ts           kiểm biến môi trường (server, NEXT_PUBLIC_) bằng Zod
+    │   ├── server-env.ts, public-env.ts    kiểm biến môi trường (server, NEXT_PUBLIC_) bằng Zod
     │   └── format.ts                       formatVnd, formatDateTime
     ├── types/
     │   └── api.d.ts                        SINH TỰ ĐỘNG từ OpenAPI, không sửa tay
