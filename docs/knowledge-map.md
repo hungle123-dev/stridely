@@ -133,7 +133,7 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | G8.02 Authentication | Argon2id; session phía server (Spring Session JDBC) thay vì JWT, có so sánh; cookie `HttpOnly; SameSite=Lax; Secure`; đổi session ID khi đăng nhập; CSRF token kiểu SPA; lỗi đăng nhập chung một câu, cùng thời gian; khóa theo (email, IP) | 1 | [ADR-0003](adr/0003-server-side-session.md), [ADR-0004](adr/0004-login-throttling.md), `AuthApiIT` | 🟡 |
 | G8.03 Authorization | RBAC `CUSTOMER`/`ADMIN`; mặc định từ chối; kiểm quyền sở hữu tài nguyên (ABAC đơn giản) | 1 | `SecurityConfig`, `AuthorizationMatrixIT` | 🟡 |
 | G8.04 Mã hóa, secret | Secret chỉ qua env; không commit `.env`; quét secret trên CI | 0 | `.gitignore`, gitleaks | ⚪ |
-| G8.05 Bảo mật API, supply chain | Giới hạn body, CORS chặt, Dependabot, quét dependency (OWASP DC/Trivy) | 1–3 | CI | ⚪ |
+| G8.05 Bảo mật API, supply chain | Giới hạn body, một origin qua Nginx nên không mở CORS (ADR-0005), Dependabot, quét dependency (OWASP DC/Trivy) | 1–3 | CI | ⚪ |
 | G8.06 Threat modeling | STRIDE cho luồng đăng nhập và thanh toán | 2 | `docs/security/threat-model.md` | ⚪ |
 
 ## G9: System design và khả năng mở rộng
