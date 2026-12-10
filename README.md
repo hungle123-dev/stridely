@@ -2,7 +2,7 @@
 
 Website bán giày và đồ thể thao, xây như một sản phẩm thật: có yêu cầu, thiết kế, quyết định kiến trúc được ghi lại, test tự động và số liệu đo được.
 
-> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01 (danh sách sản phẩm có lọc), US-02 (chi tiết sản phẩm, chọn size) và backend của US-03 (đăng ký, đăng nhập bằng session, khóa đăng nhập). Xem [lộ trình](#lộ-trình).
+> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01 (danh sách sản phẩm có lọc), US-02 (chi tiết sản phẩm, chọn size) và US-03 (đăng ký, đăng nhập bằng session, khóa đăng nhập). Xem [lộ trình](#lộ-trình).
 
 <!-- Thêm ảnh chụp màn hình hoặc GIF demo khi có giao diện -->
 
@@ -63,7 +63,7 @@ cd frontend && npm install && npm run dev   # web: http://localhost:3000
 ```
 
 - `spring-boot:run` tự bật profile `dev`: kết nối PostgreSQL của Docker Compose và nạp dữ liệu mẫu (`db/dev-data`).
-- Cổng bị chiếm: đổi `POSTGRES_PORT` trong `.env` (và `STRIDELY_DB_URL` cho backend); backend đổi cổng bằng biến `SERVER_PORT`, khi đó chạy frontend với `STRIDELY_API_URL=http://localhost:<cổng>`.
+- Cổng bị chiếm: đổi `POSTGRES_PORT` trong `.env` (và `STRIDELY_DB_URL` cho backend); backend đổi cổng bằng biến `SERVER_PORT`, khi đó chạy frontend với `STRIDELY_API_URL=http://localhost:<cổng>` (server Next.js gọi API) và `NEXT_PUBLIC_API_URL=http://localhost:<cổng>` (trình duyệt gọi API). Frontend không chạy ở cổng 3000 thì đặt `STRIDELY_CORS_ALLOWED_ORIGINS` cho backend.
 - Không muốn dùng Docker Compose: chạy `TestStridelyApplication` (thư mục `backend/src/test`) từ IDE, PostgreSQL do Testcontainers tự bật.
 
 ## Lệnh thường dùng
@@ -82,7 +82,7 @@ cd frontend && npm install && npm run dev   # web: http://localhost:3000
 | Bản | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Tài liệu nền; walking skeleton: repo, Docker Compose, health check, Flyway, CI | ✅ Xong |
-| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01, US-02 xong; US-03 xong backend; US-04..08 chưa |
+| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01..US-03 xong; US-04..08 chưa |
 | 2 | Limited Drop, thanh toán sandbox, Redis, load test | ⚪ |
 | 3 | Vận hành: log, metric, deploy, runbook | ⚪ |
 

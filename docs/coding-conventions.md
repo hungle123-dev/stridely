@@ -598,7 +598,7 @@ export const cartKeys = {
 
 // features/cart/api/get-cart.ts
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { browserApiClient } from '@/lib/browser-api-client';
 import type { components } from '@/types/api';
 import type { Cart } from '../types';
 import { cartKeys } from './keys';
@@ -606,7 +606,7 @@ import { cartKeys } from './keys';
 type CartResponse = components['schemas']['CartResponse'];
 
 export async function getCart(): Promise<Cart> {
-  return toCart(await apiClient.get<CartResponse>('/cart'));
+  return toCart(await browserApiClient.get<CartResponse>('/cart'));
 }
 
 export const cartQueryOptions = () => queryOptions({ queryKey: cartKeys.all, queryFn: getCart });
@@ -628,7 +628,7 @@ export function useSetItemQuantity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ variantId, quantity }: { variantId: string; quantity: number }) =>
-      apiClient.put<CartResponse>(`/cart/items/${variantId}`, { quantity }),
+      browserApiClient.put<CartResponse>(`/cart/items/${variantId}`, { quantity }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.all }),
   });
 }
@@ -656,7 +656,7 @@ export type QuantityInput = z.infer<typeof quantitySchema>;
 
 ### 11.5. `stores/`: Zustand
 
-- Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, phiên đăng nhập (bộ nhớ), trạng thái giao diện.
+- Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, trạng thái giao diện. Người đang đăng nhập là dữ liệu server (`GET /me`), nằm trong TanStack Query.
 - `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-server-side-session.md)).
 - Đọc bằng selector (`useGuestCartStore((s) => s.lines)`) để tránh render lại thừa.
 
@@ -681,20 +681,28 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
 - `applyProblemToForm` (trong `lib/`) đọc `ApiError`: `422` → `form.setError(field, message)` theo `errors[]`; lỗi khác → `form.setError('root', ...)`.
 - Nút submit bị vô hiệu khi đang gửi. Nút "Đặt hàng" sinh `Idempotency-Key` **một lần** khi mở trang checkout và giữ nguyên khi gửi lại ([api.md](api.md) mục 1.4).
 
-## 13. Gọi API và lỗi (`lib/api-client.ts`)
+## 13. Gọi API và lỗi (`lib/api-client.ts`, `lib/browser-api-client.ts`)
 
-- Mọi request đi qua `apiClient`; không gọi `fetch` thẳng ở nơi khác (ESLint `no-restricted-globals` cho `fetch` ngoài `lib/`).
-- `apiClient`:
+Hai client theo hai đường gọi API ([architecture.md](architecture.md) mục 2):
+
+| Client | Chạy ở | Dùng cho | Khác biệt |
+|---|---|---|---|
+| `apiClient` (`api-client.ts`, `server-only`) | Server Next.js | Dữ liệu công khai (catalog) | URL nội bộ `STRIDELY_API_URL`, không cookie |
+| `browserApiClient` (`browser-api-client.ts`) | Trình duyệt | Dữ liệu riêng, đăng nhập | URL công khai `NEXT_PUBLIC_API_URL`, cookie session, CSRF |
+
+- Không gọi `fetch` thẳng ngoài `lib/` (ESLint `no-restricted-globals`).
+- `browserApiClient`:
   - luôn gửi `credentials: 'include'` để trình duyệt kèm cookie session;
-  - request ghi (`POST`, `PUT`, `DELETE`) đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
-  - gặp `401` thì xóa dữ liệu `me` trong TanStack Query; không tự thử lại;
-  - response lỗi → ném `ApiError` mang Problem Details đã parse.
-- Code xử lý lỗi rẽ nhánh theo `error.problem.type` (slug), **không** theo `title` hay `detail`.
+  - request ghi đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
+  - gặp `403 csrf-token-invalid` thì gửi lại **một** lần (response đó đã kèm cookie token mới);
+  - response lỗi → ném `ApiError` mang Problem Details đã parse và `retryAfterSeconds` từ header `Retry-After`.
+- `401` ở `GET /me` nghĩa là khách (`useMe()` trả `null`). Xử lý `401` chung (xóa `me`, chuyển tới `/login?next=`) thêm khi có trang cần đăng nhập (US-04).
+- Code xử lý lỗi rẽ nhánh theo slug của `problem.type`, **không** theo `title` hay `detail`. Câu hiển thị cho từng slug nằm ở `lib/problem-messages.ts`.
 
 ```ts
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly problem: Problem) { super(problem.title); }
-  is(type: ProblemType) { return this.problem.type.endsWith(`/${type}`); }
+  get slug() { /* https://stridely.dev/problems/out-of-stock → out-of-stock */ }
+  is(type: string) { return this.slug === type; }
 }
 
 // dùng
@@ -708,7 +716,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 | Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
-| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts` kiểm bằng Zod | G8.04 |
+| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts`, `lib/public-env.ts` kiểm bằng Zod | G8.04 |
 | Ẩn nút admin chỉ là giao diện; quyền do backend kiểm | G8.03 |
 | Ảnh sản phẩm qua `next/image` với `remotePatterns` giới hạn domain | G8.01 |
 

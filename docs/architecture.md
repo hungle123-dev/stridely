@@ -423,16 +423,15 @@ frontend/
 │   └── admin-order-status.spec.ts
 └── src/
     ├── app/                                CHỈ định tuyến và ghép trang
-    │   ├── layout.tsx                      <Providers> (QueryClient), Header, Footer
+    │   ├── layout.tsx                      <Providers> (QueryClient), SiteHeader + UserMenu
     │   ├── providers.tsx                   'use client'
     │   ├── page.tsx                        trang chủ (Server Component)
-    │   ├── error.tsx, not-found.tsx, loading.tsx
-    │   ├── (shop)/
-    │   │   ├── products/page.tsx                   /products?size=42 (US-01), Server Component
-    │   │   ├── products/[slug]/page.tsx            /products/air-runner (US-02), Server Component, lấy lúc có request (mục 6.4)
-    │   │   ├── cart/page.tsx                       client (US-04)
-    │   │   └── checkout/page.tsx                   client, cần đăng nhập (US-05)
-    │   ├── (auth)/login/page.tsx, register/page.tsx
+    │   ├── error.tsx, not-found.tsx
+    │   ├── products/page.tsx               /products?size=42 (US-01), Server Component
+    │   ├── products/[slug]/page.tsx        /products/air-runner (US-02), Server Component, lấy lúc có request (mục 6.4)
+    │   ├── login/page.tsx, register/page.tsx   dựng sẵn hoàn toàn; form là Client Component (US-03)
+    │   ├── cart/page.tsx                   client (US-04)
+    │   ├── checkout/page.tsx               client, cần đăng nhập (US-05)
     │   ├── (account)/
     │   │   ├── layout.tsx                  <RequireAuth>: chưa đăng nhập → /login?next=...
     │   │   ├── orders/page.tsx, orders/[code]/page.tsx   (US-06)
@@ -460,22 +459,26 @@ frontend/
     │   │   └── hooks/use-cart.ts           một hook che hai nguồn: giỏ server hoặc giỏ tạm
     │   ├── auth/
     │   │   ├── index.ts
-    │   │   ├── api/                        login.ts, register.ts, logout.ts, get-me.ts
-    │   │   ├── hooks/use-me.ts             người đang đăng nhập: TanStack Query trên GET /me
-    │   │   ├── components/                 RequireAuth, LoginForm, RegisterForm, UserMenu
-    │   │   └── schemas/                    login.schema.ts, register.schema.ts
+    │   │   ├── api/                        get-me.ts (getMe, useMe: GET /me), log-in.ts, register.ts, log-out.ts, keys.ts
+    │   │   ├── components/                 LogInForm, RegisterForm, UserMenu (RequireAuth thêm ở US-04)
+    │   │   ├── schemas/                    email.schema.ts, log-in.schema.ts, register.schema.ts
+    │   │   └── lib/next-path-from-url.ts   trang quay về sau khi đăng nhập
     │   ├── orders/                         api/ (place-order, get-orders, get-order, cancel-order), components/, schemas/
     │   ├── account/                        địa chỉ giao hàng
     │   └── admin/                          products/, orders/ (cùng khuôn api/components/schemas)
     │
     ├── components/
-    │   ├── ui/                             shadcn/ui (sinh bằng CLI, được sửa)
-    │   └── layout/                         Header, Footer, MiniCart
+    │   ├── text-field.tsx, form-error.tsx, submit-button.tsx   phần form dùng chung
+    │   └── layout/site-header.tsx          nhận UserMenu qua prop (components/ không import feature)
     ├── lib/
-    │   ├── api-client.ts                   fetch wrapper: base URL, credentials: 'include', header X-XSRF-TOKEN, ném ApiError
-    │   ├── api-error.ts                    class ApiError(problem): đọc Problem Details
+    │   ├── api-client.ts                   server Next.js → API: dữ liệu công khai, ném ApiError
+    │   ├── browser-api-client.ts           trình duyệt → API: credentials: 'include', header X-XSRF-TOKEN, ném ApiError
+    │   ├── api-error.ts                    class ApiError(problem, retryAfterSeconds): đọc Problem Details
+    │   ├── problem-messages.ts             câu báo lỗi cho từng problem.type
+    │   ├── apply-problem-to-form.ts        422 → lỗi dưới đúng ô, lỗi khác → đầu form
+    │   ├── safe-next-path.ts               chặn open redirect ở ?next=
     │   ├── query-client.ts                 cấu hình TanStack Query (retry, staleTime)
-    │   ├── env.ts                          kiểm biến môi trường bằng Zod lúc khởi động
+    │   ├── env.ts, public-env.ts           kiểm biến môi trường (server, NEXT_PUBLIC_) bằng Zod
     │   └── format.ts                       formatVnd, formatDateTime
     ├── types/
     │   └── api.d.ts                        SINH TỰ ĐỘNG từ OpenAPI, không sửa tay
@@ -553,11 +556,15 @@ sequenceDiagram
 ```
 
 - Tải lại trang: `useMe()` gọi `GET /me`; `200` là đã đăng nhập, `401` là khách. Không có token nào để làm mới.
-- Mọi request ghi: `api-client.ts` đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`.
-- Đăng nhập, đăng ký, đăng xuất xong: `invalidateQueries` cho `me` và các dữ liệu riêng.
-- Đăng nhập thành công: gộp giỏ tạm vào giỏ tài khoản (`POST /cart/merge`), xóa giỏ tạm (US-03, US-04).
+- Mọi request ghi: `browser-api-client.ts` đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`.
+- Đăng nhập, đăng ký xong: response đã có người dùng nên ghi thẳng vào `me` (`setQueryData`), không gọi lại `GET /me`.
+- Đăng nhập thành công: gộp giỏ tạm vào giỏ tài khoản (`POST /cart/merge`), xóa giỏ tạm (US-04).
 - `RequireAuth` ở layout client lo việc chuyển hướng tới `/login?next=`; quyền thật luôn do backend kiểm (`401`, `403`, đơn người khác → `404`). Cookie session cũng tới được Next.js server (cùng site), nên sau này có thể thêm chuyển hướng phía server nếu cần.
-- Next.js đặt header `Content-Security-Policy` trong `next.config.ts` (G8.01 mục 6.4); không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng.
+- Next.js đặt header `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy` trong `next.config.ts` (G8.01 mục 6.4); không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng.
+  - `connect-src` chỉ cho `'self'` và origin của API: script lạ (nếu lọt vào) không gửi dữ liệu đi nơi khác được.
+  - Đánh đổi: `script-src` còn `'unsafe-inline'` vì Next.js chèn script inline để nạp trang. Bỏ được bằng nonce, nhưng nonce bắt mọi trang render lúc có request, mất phần dựng sẵn (Cache Components). Ta chọn giữ dựng sẵn vì không chèn HTML từ người dùng; xem lại nếu có nội dung do người dùng soạn (đánh giá sản phẩm).
+- Sau đăng nhập, `?next=` chỉ nhận đường dẫn trong site (`/...`, không `//`): chặn open redirect, khi link đăng nhập thật đưa người dùng sang trang giả.
+- Đăng xuất: đặt `me` là khách rồi xóa mọi query khác, để dữ liệu riêng không còn lại cho người dùng sau trên cùng máy.
 
 ### 6.6. Xử lý lỗi
 
@@ -565,8 +572,8 @@ sequenceDiagram
 |---|---|---|
 | `422 validation-error` | Form: `errors[].field` → `setError(field)` | Lỗi đỏ dưới đúng ô |
 | `409 out-of-stock`, `409 cart-empty` | Component gọi mutation, theo `problem.type` | Thông báo cụ thể, giỏ được tải lại |
-| `401` | `api-client.ts`: xóa dữ liệu `me`, chuyển tới `/login?next=` | Trang đăng nhập |
-| `403 csrf-token-invalid` | `api-client.ts`: đọc lại cookie `XSRF-TOKEN`, gửi lại một lần | Thường không thấy gì |
+| `401` | `GET /me`: là khách, `useMe()` trả `null`. Request khác (từ US-04): xóa dữ liệu `me`, chuyển tới `/login?next=` | Link "Đăng nhập" / trang đăng nhập |
+| `403 csrf-token-invalid` | `browser-api-client.ts`: đọc lại cookie `XSRF-TOKEN`, gửi lại một lần | Thường không thấy gì |
 | `429 login-locked` | Form đăng nhập, đọc `Retry-After` | "Bạn đã nhập sai quá nhiều lần, thử lại sau N phút" |
 | `403` | `RequireAuth` / trang | Trang "Không có quyền" |
 | `404` | Server Component gọi `notFound()` | `not-found.tsx`; với trang lấy dữ liệu lúc có request, HTTP status vẫn `200` kèm `noindex` (mục 6.4) |
