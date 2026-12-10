@@ -4,7 +4,7 @@
 |---|---|
 | Trạng thái | Bản nháp |
 | Ngày | 2026-12-10 |
-| Liên quan | [architecture.md](architecture.md) mục 4, 6 · [ADR-0001](adr/0001-modular-monolith-hexagonal-ddd.md) · [ADR-0003](adr/0003-token-storage.md) · [glossary.md](glossary.md) · G3.07, G3.09, G0.03, G1.08, G8.01 |
+| Liên quan | [architecture.md](architecture.md) mục 4, 6 · [ADR-0001](adr/0001-modular-monolith-hexagonal-ddd.md) · [ADR-0003](adr/0003-server-side-session.md) · [glossary.md](glossary.md) · G3.07, G3.09, G0.03, G1.08, G8.01 |
 
 Tài liệu này trả lời: **mỗi loại file được viết thế nào**.
 
@@ -24,7 +24,7 @@ Tài liệu này trả lời: **mỗi loại file được viết thế nào**.
 | Bất biến | Field `final` khi có thể; `record` cho value object, command, view, request, response, event | Ít trạng thái đổi = ít bug |
 | Null | Domain không nhận, không trả `null`; `Objects.requireNonNull` ở constructor; `Optional` chỉ làm kiểu trả về | Lỗi lộ ra ở chỗ sinh ra, không ở chỗ dùng |
 | Inject | Chỉ constructor | G4.03 mục 15 |
-| Lombok | **Cấm** trong `domain`; cho phép `@RequiredArgsConstructor` ở `application.service`, `adapter`, `config` | Lombok dễ sinh getter/setter phá đóng gói của aggregate |
+| Lombok | **Không dùng**. Constructor viết tay (các ví dụ dưới đây lược bỏ constructor cho gọn) | Code đọc được đúng như nó chạy; không có phép thuật sinh code |
 | Thời gian | `Clock` ở application; `Instant now` truyền vào domain | Test điều khiển được thời gian |
 | Collection trả ra | `List.copyOf(...)`, không trả collection nội bộ | G3.09 mục 4.5 |
 | Validation | 3 lớp: **Request** (hình dạng, Bean Validation) → **Command** (bắt buộc, độ dài) → **Domain** (luật nghiệp vụ) | Mỗi lớp kiểm đúng loại lỗi của mình |
@@ -41,13 +41,13 @@ Tài liệu này trả lời: **mỗi loại file được viết thế nào**.
 | `*UseCase` | port in (ghi) | `PlaceOrderUseCase` |
 | `*Query` | port in (đọc) | `FindOrdersQuery` |
 | `*Repository` | port out (aggregate) | `OrderRepository` |
-| `*Port` | port out (khác) | `StockReservationPort`, `OrderViewPort` |
+| `*Port` | port out (khác) | `StockReservationPort`, `OrderViewPort`, `PasswordHashingPort` |
 | `*Command` | dữ liệu vào use case | `PlaceOrderCommand` |
 | `*View` | dữ liệu ra của phía đọc | `OrderView` |
 | `*Service` | cài đặt use case/query | `PlaceOrderService` |
 | `*Controller`, `*Request`, `*Response` | adapter web | `OrderController` |
 | `*JpaEntity`, `*JpaRepository` | adapter persistence | `OrderJpaEntity` |
-| `*Adapter` | cài đặt port out | `OrderPersistenceAdapter`, `CatalogStockAdapter` |
+| `*Adapter` | cài đặt port out | `OrderPersistenceAdapter`, `UserViewAdapter`, `CatalogStockAdapter`, `Argon2PasswordHashingAdapter` |
 | `*Listener` | adapter sự kiện | `PaymentEventListener` |
 | `*Api` | API công khai của module | `CatalogApi` |
 | `*IntegrationEvent` | sự kiện ra khỏi context | `OrderPlacedIntegrationEvent` |
@@ -61,14 +61,14 @@ Tài liệu này trả lời: **mỗi loại file được viết thế nào**.
 | Quy tắc | Vì sao |
 |---|---|
 | `public final class`, constructor `private` | Chỉ tạo qua factory; không ai `new` ra trạng thái sai |
-| Hai factory: `place(...)`/`create(...)` cho đối tượng **mới** (kiểm luật, ghi sự kiện) và `restore(...)` để **dựng lại từ lưu trữ** (không kiểm lại, không ghi sự kiện) | Tách "tạo mới" khỏi "đọc lên" |
+| Hai factory: một cho đối tượng **mới**, tên theo nghiệp vụ (`Order.place`, `User.register`) hoặc `create` khi không có động từ nghiệp vụ (kiểm luật, ghi sự kiện); và `restore(...)` để **dựng lại từ lưu trữ** (không kiểm lại, không ghi sự kiện) | Tách "tạo mới" khỏi "đọc lên" |
 | Không setter; method mang tên nghiệp vụ: `cancel()`, `changeStatus()` | Rich model (G3.09 mục 10.4) |
 | Mỗi method công khai tự kiểm bất biến, để aggregate ở trạng thái đúng | Root không biết ai gọi (G3.09 mục 4.5) |
 | Tham chiếu aggregate khác **bằng ID** | G3.09 mục 7.2 |
 | Thời gian nhận qua tham số `Instant now` | Domain không gọi `Instant.now()` |
 | Getter trả bản sao hoặc giá trị bất biến | Bên ngoài không sửa được trạng thái bên trong |
 | `equals`/`hashCode` theo ID | Hai biến cùng ID là cùng một đối tượng nghiệp vụ |
-| Có `long version` | Adapter map sang `@Version` cho optimistic locking |
+| Có `Long version`: `null` khi chưa lưu lần nào | Adapter map sang `@Version` cho optimistic locking; `null` là cách Spring Data biết đối tượng mới (gọi `persist` chứ không `merge`) |
 
 ```java
 public final class Order extends AggregateRoot<OrderEvent> {
@@ -81,7 +81,7 @@ public final class Order extends AggregateRoot<OrderEvent> {
   private final Money shippingFee;
   private final List<OrderStatusChange> history;
   private OrderStatus status;
-  private final long version;
+  private final Long version;
 
   private Order(/* mọi field */) { /* gán, requireNonNull */ }
 
@@ -89,7 +89,7 @@ public final class Order extends AggregateRoot<OrderEvent> {
                             ShippingAddress address, Money shippingFee, Instant now) {
     if (items.isEmpty()) throw new EmptyOrderException(buyerId);
     var order = new Order(id, code, buyerId, List.copyOf(items), address, shippingFee,
-                          new ArrayList<>(), OrderStatus.PENDING, 0L);
+                          new ArrayList<>(), OrderStatus.PENDING, null);
     order.record(new OrderPlaced(id, buyerId, order.total(), now));
     return order;
   }
@@ -117,7 +117,7 @@ public final class Order extends AggregateRoot<OrderEvent> {
   public OrderId id() { return id; }
   public OrderStatus status() { return status; }
   public List<OrderItem> items() { return List.copyOf(items); }
-  public long version() { return version; }
+  public Long version() { return version; }
 
   @Override public boolean equals(Object o) { return o instanceof Order other && id.equals(other.id); }
   @Override public int hashCode() { return id.hashCode(); }
@@ -193,7 +193,7 @@ public enum OrderStatus {
 
 ### 2.6. Domain exception
 
-- `public sealed abstract class OrderException extends DomainException permits ...`
+- Mỗi module một cây: `public abstract sealed class <Module>Exception extends DomainException permits ...`, đặt tên theo **module** như handler của nó: `CatalogException` ↔ `CatalogExceptionHandler`, `UsersException` ↔ `UsersExceptionHandler`, `OrdersException` ↔ `OrdersExceptionHandler`.
 - Lớp con `final`, tên mô tả điều sai, mang dữ liệu để báo lỗi rõ (`from`, `to`, `sku`).
 - `message` viết cho **người đọc log**; câu hiển thị cho người dùng do adapter web quyết định.
 - Không có HTTP status, không có mã lỗi giao diện.
@@ -220,8 +220,10 @@ public final class ShippingFeePolicy {
 
 ### 3.1. Port in
 
-- **Một interface cho mỗi use case.** Ghi: `<Động từ><Danh từ>UseCase`; đọc: `Find*Query`.
-- Một method, nhận **command**, trả ID hoặc `void` (ghi) / **view** (đọc). Không trả domain model ra ngoài.
+- **Một interface cho mỗi use case.** Ghi: `<Động từ><Danh từ>UseCase`; đọc: `Find<Danh từ số nhiều>Query` (`FindProductsQuery`, `FindUsersQuery`), mỗi cách tìm một method (`byId`, `bySlug`, `search`).
+- Ghi: một method, nhận **command**, trả ID hoặc `void`. Cần dữ liệu vừa ghi thì controller đọc lại qua `*Query` bằng ID đó. Không trả domain model ra ngoài.
+- Đọc: trả **view**. Tìm một đối tượng không có thì ném `*NotFoundException` của module (`ProductNotFoundException`, `UserNotFoundException`), không trả `Optional`.
+- **Ngoại lệ có chủ đích:** use case mà kết quả thất bại vẫn phải được commit trả một `sealed interface` kết quả thay vì ném exception, vì exception làm rollback. Ví dụ duy nhất hiện có: `LogInUseCase` trả `Success`, `InvalidCredentials` hoặc `Locked`, để lần đăng nhập sai được ghi lại (ADR-0004). Controller `switch` trên kết quả rồi mới ném exception.
 
 ```java
 public interface PlaceOrderUseCase {
@@ -285,7 +287,6 @@ Mỗi service theo đúng khuôn **tải → gọi domain → lưu**. Không có
 
 ```java
 @UseCase
-@RequiredArgsConstructor
 class PlaceOrderService implements PlaceOrderUseCase {
 
   private final OrderRepository orders;
@@ -346,7 +347,6 @@ class PlaceOrderService implements PlaceOrderUseCase {
 ```java
 @RestController
 @RequestMapping("/api/v1/orders")
-@RequiredArgsConstructor
 class OrderController {
 
   private final PlaceOrderUseCase placeOrder;
@@ -396,7 +396,6 @@ Xem [architecture.md](architecture.md) mục 5.1. `@RestControllerAdvice(basePac
 
 ```java
 @Component
-@RequiredArgsConstructor
 class OrderPersistenceAdapter implements OrderRepository {
 
   private final OrderJpaRepository jpa;
@@ -424,7 +423,6 @@ class OrderPersistenceAdapter implements OrderRepository {
 
 ```java
 @Component
-@RequiredArgsConstructor
 class CatalogStockAdapter implements StockReservationPort {
 
   private final CatalogApi catalog;
@@ -469,10 +467,11 @@ public interface CatalogApi {
 | Tầng | Cách test | Quy ước |
 |---|---|---|
 | `domain` | JUnit thuần, **không mock**; `@ParameterizedTest` cho bảng chuyển trạng thái | `OrderTest`, đặt cùng package |
-| `application.service` | **Fake** in-memory cho port out (`InMemoryOrderRepository`), `Clock.fixed`; không Spring | Fake đặt ở `src/test/.../application/` |
+| `application.service` | **Fake** in-memory cho port out (`InMemoryOrderRepository`), `Clock.fixed`; không Spring | Fake nhiều test dùng đặt ở `src/test/.../<module>/application/`; fake chỉ một test dùng thì lồng trong test đó |
 | `adapter.in.web` | `@WebMvcTest(OrderController.class)`, port in là `@MockitoBean` | Kiểm status, JSON, Problem Details |
-| `adapter.out.persistence` | `@DataJpaTest` + Testcontainers | Round-trip: `save` rồi `findById` ra aggregate bằng nhau |
+| `adapter.out.persistence` | `@DataJpaTest` + Testcontainers, mỗi adapter một IT | Round-trip: `save` rồi `findById` ra aggregate bằng nhau; view adapter thì chèn dữ liệu bằng SQL rồi đọc |
 | Module | `@ApplicationModuleTest` | Khởi động riêng một module |
+| Bảo mật | `@SpringBootTest` + MockMvc qua **chuỗi filter thật**, session trong PostgreSQL thật | Cookie, CSRF, session fixation, ma trận quyền: `@WebMvcTest` không kiểm được (`AuthApiIT`, `AuthorizationMatrixIT`) |
 | Toàn app | `@SpringBootTest` + Testcontainers, rất ít | NFR-01 (đồng thời), idempotency |
 | Kiến trúc | `HexagonalArchitectureTests`, `ModularityTests` | Chạy trong `./mvnw test` |
 
@@ -658,7 +657,7 @@ export type QuantityInput = z.infer<typeof quantitySchema>;
 ### 11.5. `stores/`: Zustand
 
 - Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, phiên đăng nhập (bộ nhớ), trạng thái giao diện.
-- `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-token-storage.md)).
+- `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-server-side-session.md)).
 - Đọc bằng selector (`useGuestCartStore((s) => s.lines)`) để tránh render lại thừa.
 
 ### 11.6. `lib/`: hàm thuần
@@ -686,9 +685,9 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
 
 - Mọi request đi qua `apiClient`; không gọi `fetch` thẳng ở nơi khác (ESLint `no-restricted-globals` cho `fetch` ngoài `lib/`).
 - `apiClient`:
-  - gắn `Authorization: Bearer` từ `session.store`;
-  - gặp `401` thì gọi refresh **một lần** cho mọi request đang chờ (single-flight), rồi gửi lại; refresh thất bại → xóa phiên;
-  - `credentials: 'include'` chỉ cho `/auth/*`;
+  - luôn gửi `credentials: 'include'` để trình duyệt kèm cookie session;
+  - request ghi (`POST`, `PUT`, `DELETE`) đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
+  - gặp `401` thì xóa dữ liệu `me` trong TanStack Query; không tự thử lại;
   - response lỗi → ném `ApiError` mang Problem Details đã parse.
 - Code xử lý lỗi rẽ nhánh theo `error.problem.type` (slug), **không** theo `title` hay `detail`.
 
@@ -706,7 +705,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 
 | Quy tắc | Lesson |
 |---|---|
-| Access token chỉ trong bộ nhớ; không đọc, không ghi cookie refresh bằng JavaScript | G8.02 mục 5.6, ADR-0003 |
+| Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
 | Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts` kiểm bằng Zod | G8.04 |

@@ -5,6 +5,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [SemVer](https
 ## [Unreleased]
 
 ### Added
+- US-03 (backend): đăng ký `POST /api/v1/auth/register`, đăng nhập `/auth/login`, đăng xuất `/auth/logout`, `GET /api/v1/me`. Session phía server lưu trong PostgreSQL (Spring Session JDBC), cookie `HttpOnly; SameSite=Lax; Secure`, đổi session ID khi đăng nhập, chống CSRF bằng cookie `XSRF-TOKEN` + header `X-XSRF-TOKEN` (ADR-0003). Mật khẩu băm bằng Argon2id. Sai mật khẩu 5 lần trong 15 phút từ cùng IP thì khóa cặp (email, IP) 15 phút, trả `429` kèm `Retry-After` (ADR-0004).
+- Phân quyền mặc định là từ chối: endpoint không khai báo công khai đều cần đăng nhập; `/api/v1/admin/**` cần `ADMIN`. `401`, `403` trả Problem Details.
+- Body JSON không hợp lệ trả `422 validation-error` kèm `errors` cho từng trường.
 - US-01: danh sách sản phẩm `GET /api/v1/products` lọc theo danh mục (gồm danh mục con), giới tính, size và màu còn hàng, khoảng giá, tên; sắp xếp, phân trang; trang `/products` với bộ lọc trên URL.
 - US-02: chi tiết sản phẩm `GET /api/v1/products/{slug}` (biến thể chỉ có cờ còn hàng, sản phẩm ẩn trả `404`); trang `/products/[slug]` chọn màu và size, size hết hàng bị mờ và không chọn được, bấm "Thêm vào giỏ" khi chưa chọn size thì nhắc chọn size. Thẻ sản phẩm trong danh sách dẫn tới trang chi tiết.
 - Tham số query lạ hoặc sai trả `400 invalid-input` kèm `errors` cho từng tham số.

@@ -9,5 +9,8 @@ spring:
     locations: classpath:db/migration,classpath:db/dev-data
 
 stridely:
+  session:
+    # http://localhost không có HTTPS, trình duyệt sẽ không gửi cookie Secure
+    secure-cookie: false
   cors:
     allowed-origins: ${STRIDELY_CORS_ALLOWED_ORIGINS:http://localhost:3000}

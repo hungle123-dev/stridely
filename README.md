@@ -2,7 +2,7 @@
 
 Website bán giày và đồ thể thao, xây như một sản phẩm thật: có yêu cầu, thiết kế, quyết định kiến trúc được ghi lại, test tự động và số liệu đo được.
 
-> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01: danh sách sản phẩm `GET /api/v1/products` lọc theo danh mục, size, màu còn hàng, khoảng giá, kèm trang `/products`. Xem [lộ trình](#lộ-trình).
+> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01 (danh sách sản phẩm có lọc), US-02 (chi tiết sản phẩm, chọn size) và backend của US-03 (đăng ký, đăng nhập bằng session, khóa đăng nhập). Xem [lộ trình](#lộ-trình).
 
 <!-- Thêm ảnh chụp màn hình hoặc GIF demo khi có giao diện -->
 
@@ -82,7 +82,7 @@ cd frontend && npm install && npm run dev   # web: http://localhost:3000
 | Bản | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Tài liệu nền; walking skeleton: repo, Docker Compose, health check, Flyway, CI | ✅ Xong |
-| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01 xong, US-02..08 chưa |
+| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01, US-02 xong; US-03 xong backend; US-04..08 chưa |
 | 2 | Limited Drop, thanh toán sandbox, Redis, load test | ⚪ |
 | 3 | Vận hành: log, metric, deploy, runbook | ⚪ |
 

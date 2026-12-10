@@ -23,6 +23,7 @@ class HexagonalArchitectureTests {
             .adapter("web", "..adapter.in.web..")
             .adapter("events", "..adapter.in.event..")
             .adapter("persistence", "..adapter.out.persistence..")
+            .adapter("security", "..adapter.out.security..")
             .adapter("acl", "..adapter.out.catalog..", "..adapter.out.cart..", "..adapter.out.users..")
             // Lớp/adapter chưa có (events, acl) vẫn hợp lệ
             .withOptionalLayers(true)
@@ -39,12 +40,17 @@ class HexagonalArchitectureTests {
             .resideInAnyPackage("org.springframework..", "jakarta..", "com.fasterxml..", "tools.jackson..", "lombok..");
 
     @ArchTest
-    static final ArchRule application_does_not_know_web_or_jpa = noClasses()
+    static final ArchRule application_does_not_know_web_jpa_or_security = noClasses()
             .that()
             .resideInAPackage("..application..")
             .should()
             .dependOnClassesThat()
-            .resideInAnyPackage("org.springframework.web..", "jakarta.persistence..", "org.springframework.jdbc..");
+            .resideInAnyPackage(
+                    "org.springframework.web..",
+                    "jakarta.persistence..",
+                    "org.springframework.jdbc..",
+                    // Băm mật khẩu, session là chi tiết của adapter: application chỉ biết PasswordHashingPort
+                    "org.springframework.security..");
 
     @ArchTest
     static final ArchRule services_are_hidden = classes()

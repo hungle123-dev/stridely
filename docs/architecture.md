@@ -39,17 +39,17 @@ flowchart LR
     end
     browser -- "① tải trang (HTML)" --> web
     web -- "① dữ liệu công khai: sản phẩm, danh mục<br/>fetch phía server, không token" --> api
-    browser -- "② dữ liệu riêng: giỏ, đơn, địa chỉ, admin, đăng nhập<br/>JSON, Authorization: Bearer" --> api
+    browser -- "② dữ liệu riêng: giỏ, đơn, địa chỉ, admin, đăng nhập<br/>JSON, cookie session + header X-XSRF-TOKEN" --> api
     api -- "JDBC: JPA (ghi), JdbcClient (đọc)" --> db
     api -. "bản 2" .-> redis
 ```
 
 **Vì sao có hai đường tới backend?**
 
-| Đường | Ai gọi API | Chở gì | Token | Vì sao |
+| Đường | Ai gọi API | Chở gì | Xác thực | Vì sao |
 |---|---|---|---|---|
 | ① Trình duyệt → Next.js → API | Server Next.js, lúc render | Dữ liệu **công khai**: sản phẩm, danh mục | Không | Trang có sẵn HTML: tải nhanh, tốt cho SEO |
-| ② Trình duyệt → API | Code React trong trình duyệt (TanStack Query) | Dữ liệu **riêng của người dùng** | `Bearer`, refresh qua cookie | Access token chỉ nằm trong bộ nhớ trình duyệt; server Next.js không biết người dùng là ai ([ADR-0003](adr/0003-token-storage.md)) |
+| ② Trình duyệt → API | Code React trong trình duyệt (TanStack Query) | Dữ liệu **riêng của người dùng** | Cookie session `HttpOnly` + header `X-XSRF-TOKEN` khi ghi | Không cần SEO; trình duyệt tự gửi cookie, backend kiểm quyền cho từng request ([ADR-0003](adr/0003-server-side-session.md)) |
 
 - Một loại dữ liệu chỉ đi **một** đường (mục 6.4).
 - Với backend, cả hai chỉ là HTTP client gọi cùng một REST API.
@@ -139,7 +139,7 @@ Thiết kế aggregate **nhỏ**: chỉ gom những gì phải nhất quán ngay
 | Context | Aggregate root | Bên trong | Bất biến chính |
 |---|---|---|---|
 | `users` | `User` | `Address` | Email đúng định dạng; tối đa 10 địa chỉ; đúng một địa chỉ mặc định khi có địa chỉ |
-| `users` | `RefreshTokenFamily` | các token đã cấp | Mỗi lúc chỉ một token hợp lệ; dùng lại token cũ (quá 10 giây ân hạn) → thu hồi cả họ ([ADR-0003](adr/0003-token-storage.md)) |
+| `users` | `LoginAttempts` (một cho mỗi cặp email, IP) | — | Sai 5 lần trong 15 phút → khóa 15 phút; đang khóa thì không kiểm mật khẩu ([ADR-0004](adr/0004-login-throttling.md)) |
 | `catalog` | `Category` | — | Không là cha của chính nó; slug hợp lệ |
 | `catalog` | `Product` | `ProductVariant`, `ProductImage` | SKU không trùng trong sản phẩm; chỉ `ACTIVE` khi có ≥ 1 biến thể và ≥ 1 ảnh; giá > 0 |
 | `catalog` | `StockItem` (một cho mỗi biến thể) | — | `onHand ≥ 0`; `reserve(q)` chỉ thành công khi đủ hàng |
@@ -158,8 +158,8 @@ backend/src/main/java/com/stridely/
 ├── shared/                             SHARED KERNEL: nhỏ, ổn định, ít thay đổi
 │   ├── domain/                         AggregateRoot, DomainEvent, DomainException, Money, Quantity
 │   ├── application/                    @UseCase, @ReadOnlyUseCase (annotation riêng), Page, PageRequest
-│   └── adapter/in/web/                 PageResponse, MoneyResponse, InvalidRequestException; sau: AuthenticatedUser
-├── config/                             Security, Clock, Jackson, GlobalExceptionHandler, CorrelationIdFilter
+│   └── adapter/in/web/                 PageResponse, MoneyResponse, InvalidRequestException, AuthenticatedUser
+├── config/                             SecurityConfig, SessionConfig, ClockConfig, GlobalExceptionHandler, CorrelationIdFilter
 ├── users/                              ┐
 ├── catalog/                            │ mỗi module cùng một khuôn (mục 4.4)
 ├── cart/                               │
@@ -198,7 +198,7 @@ orders/
 │   │   ├── OrderEvent.java              sealed interface
 │   │   ├── OrderPlaced.java, OrderCancelled.java, OrderStatusChanged.java
 │   ├── exception/
-│   │   ├── OrderException.java          sealed, extends DomainException
+│   │   ├── OrdersException.java         sealed, extends DomainException
 │   │   ├── EmptyOrderException.java, OutOfStockException.java,
 │   │   │   InvalidOrderTransitionException.java, OrderNotFoundException.java
 │   └── service/
@@ -304,7 +304,7 @@ application.port.in.PlaceOrderUseCase  ←implements─  application.service.Pla
   7. cartPort.clear(buyer)
   ▼                                               transaction commit (hoặc rollback toàn bộ)
 OrderController → findOrdersQuery.byId(...) → OrderResponse.from(view) → 201 + Location
-Exception → OrdersExceptionHandler (switch trên sealed OrderException) → ProblemDetail
+Exception → OrdersExceptionHandler (switch trên sealed OrdersException) → ProblemDetail
 ```
 
 **Một transaction sửa ba aggregate** (`Order`, các `StockItem`, `Cart`) là **ngoại lệ có chủ đích** với luật "một transaction một aggregate" (G3.09 mục 4.3 luật 4, mục 7.3). Chấp nhận ở bản 1 vì cả ba nằm trong cùng một PostgreSQL, và khách cần thấy "đặt xong là đã trừ kho". Phương án nhất quán sau (Saga, G9.05) được ghi trong ADR-0001 để xem lại ở bản 2.
@@ -318,28 +318,29 @@ Exception → OrdersExceptionHandler (switch trên sealed OrderException) → Pr
 - **Domain không biết HTTP.** Mỗi module có cây lỗi `sealed`, gốc là `shared.domain.DomainException` (unchecked, để transaction rollback):
 
 ```java
-public sealed abstract class OrderException extends DomainException
+public abstract sealed class OrdersException extends DomainException
     permits EmptyOrderException, OutOfStockException, InvalidOrderTransitionException, OrderNotFoundException { ... }
 ```
 
 - **Mỗi module tự ánh xạ lỗi của mình** trong `adapter/in/web/<Module>ExceptionHandler`. `switch` trên kiểu `sealed` nên không cần `default`: thêm lỗi mới mà quên ánh xạ là lỗi biên dịch.
 
 ```java
-@RestControllerAdvice(basePackageClasses = OrderController.class)
+@RestControllerAdvice(basePackageClasses = OrdersExceptionHandler.class)
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class OrdersExceptionHandler {
-  @ExceptionHandler(OrderException.class)
-  ProblemDetail handle(OrderException e) {
+  @ExceptionHandler(OrdersException.class)
+  ProblemDetail handle(OrdersException e) {
     return switch (e) {
-      case EmptyOrderException x               -> Problems.of(CONFLICT, "cart-empty", e);
-      case OutOfStockException x               -> Problems.of(CONFLICT, "out-of-stock", e);
-      case InvalidOrderTransitionException x   -> Problems.of(CONFLICT, "invalid-order-transition", e);
-      case OrderNotFoundException x            -> Problems.of(NOT_FOUND, "not-found", e);
+      case EmptyOrderException _ -> Problems.of(CONFLICT, "cart-empty", "Giỏ hàng trống", "Giỏ hàng chưa có sản phẩm.");
+      case OutOfStockException x -> Problems.of(CONFLICT, "out-of-stock", "Không đủ hàng", x.describe());
+      case InvalidOrderTransitionException _ -> Problems.of(CONFLICT, "invalid-order-transition", ...);
+      case OrderNotFoundException _ -> Problems.of(NOT_FOUND, "not-found", "Không tìm thấy", "Không tìm thấy đơn hàng.");
     };
   }
 }
 ```
 
-- `config/GlobalExceptionHandler extends ResponseEntityExceptionHandler` lo phần còn lại: lỗi validation (`400`), sai kiểu, `500`.
+- `config/GlobalExceptionHandler extends ResponseEntityExceptionHandler` lo phần còn lại: tham số query sai (`400 invalid-input`), body JSON sai (`422 validation-error`), chưa đăng nhập (`401`), không đủ quyền hoặc thiếu token CSRF (`403`), sai kiểu, `500`.
 - `400` sai hình dạng, `422` giá trị không hợp lệ, `409` xung đột trạng thái, `404` không thấy, `401` chưa đăng nhập, `403` không đủ quyền.
 - `500` chỉ có câu chung chung kèm `requestId`; stack trace chỉ nằm trong log. Client rẽ nhánh theo `type`, không theo `detail`.
 
@@ -367,8 +368,8 @@ public @interface ReadOnlyUseCase {}
 
 - Cấu hình riêng của app gom vào `@ConfigurationProperties("stridely.*")` + `@Validated`: sai cấu hình thì app **không khởi động** (fail fast).
 - Profile: `dev` (máy cá nhân), `test` (Testcontainers tự cấp kết nối). Production chỉ khác ở biến môi trường.
-- Secret (mật khẩu DB, khóa JWT, khóa Cloudinary) **chỉ** đến từ biến môi trường. `.env.example` liệt kê đủ biến với giá trị giả; `.env` nằm trong `.gitignore`.
-- Biến riêng của app dùng tiền tố `STRIDELY_` (ví dụ `STRIDELY_JWT_SECRET`).
+- Secret (mật khẩu DB, khóa Cloudinary) **chỉ** đến từ biến môi trường. `.env.example` liệt kê đủ biến với giá trị giả; `.env` nằm trong `.gitignore`. Session phía server không cần khóa ký nào (ADR-0003).
+- Biến riêng của app dùng tiền tố `STRIDELY_` (ví dụ `STRIDELY_DB_URL`).
 
 ### 5.4. Database (G4.08)
 
@@ -381,7 +382,7 @@ public @interface ReadOnlyUseCase {}
 
 - Log có cấu trúc (JSON ở staging/production, dạng đọc được ở dev), qua SLF4J.
 - Mỗi request có `requestId` trong MDC, trả về qua header `X-Request-Id` và có trong body lỗi `500` để tra log.
-- Không bao giờ log: mật khẩu, JWT, số điện thoại/địa chỉ đầy đủ.
+- Không bao giờ log: mật khẩu, hash mật khẩu, cookie session, token CSRF, số điện thoại/địa chỉ đầy đủ. Request, command có mật khẩu ghi đè `toString()` để che mật khẩu.
 - `WARN` cho lỗi nghiệp vụ bất thường, `ERROR` cho lỗi cần người xử lý; lỗi `4xx` thông thường không log `ERROR`.
 
 ### 5.6. Thời gian
@@ -391,7 +392,7 @@ public @interface ReadOnlyUseCase {}
 
 ### 5.7. Spring
 
-- Chỉ constructor injection, field `final`. Lombok chỉ dùng ở `adapter` và `config`, **cấm** trong `domain`.
+- Chỉ constructor injection (viết tay, không Lombok), field `final`.
 - Actuator chỉ lộ `health` (thêm `prometheus` ở bản 3).
 
 ---
@@ -422,7 +423,7 @@ frontend/
 │   └── admin-order-status.spec.ts
 └── src/
     ├── app/                                CHỈ định tuyến và ghép trang
-    │   ├── layout.tsx                      <Providers> (QueryClient, AuthProvider), Header, Footer
+    │   ├── layout.tsx                      <Providers> (QueryClient), Header, Footer
     │   ├── providers.tsx                   'use client'
     │   ├── page.tsx                        trang chủ (Server Component)
     │   ├── error.tsx, not-found.tsx, loading.tsx
@@ -459,9 +460,9 @@ frontend/
     │   │   └── hooks/use-cart.ts           một hook che hai nguồn: giỏ server hoặc giỏ tạm
     │   ├── auth/
     │   │   ├── index.ts
-    │   │   ├── api/                        login.ts, register.ts, refresh.ts, logout.ts
-    │   │   ├── stores/session.store.ts     access token + user, CHỈ trong bộ nhớ
-    │   │   ├── components/                 AuthProvider, RequireAuth, LoginForm, RegisterForm
+    │   │   ├── api/                        login.ts, register.ts, logout.ts, get-me.ts
+    │   │   ├── hooks/use-me.ts             người đang đăng nhập: TanStack Query trên GET /me
+    │   │   ├── components/                 RequireAuth, LoginForm, RegisterForm, UserMenu
     │   │   └── schemas/                    login.schema.ts, register.schema.ts
     │   ├── orders/                         api/ (place-order, get-orders, get-order, cancel-order), components/, schemas/
     │   ├── account/                        địa chỉ giao hàng
@@ -471,7 +472,7 @@ frontend/
     │   ├── ui/                             shadcn/ui (sinh bằng CLI, được sửa)
     │   └── layout/                         Header, Footer, MiniCart
     ├── lib/
-    │   ├── api-client.ts                   fetch wrapper: base URL, Bearer, refresh khi 401, ném ApiError
+    │   ├── api-client.ts                   fetch wrapper: base URL, credentials: 'include', header X-XSRF-TOKEN, ném ApiError
     │   ├── api-error.ts                    class ApiError(problem): đọc Problem Details
     │   ├── query-client.ts                 cấu hình TanStack Query (retry, staleTime)
     │   ├── env.ts                          kiểm biến môi trường bằng Zod lúc khởi động
@@ -510,7 +511,7 @@ Kiểu API (`components['schemas']['OrderResponse']`) chỉ xuất hiện trong 
 | Riêng của người dùng | **Client Component** | TanStack Query | Giỏ, đơn hàng, địa chỉ, admin |
 | Trạng thái trên URL | URL search params | `searchParams` của trang, đọc bằng `features/catalog/lib/product-search.ts`; bộ lọc là form GET | Bộ lọc size, màu, trang |
 | Giỏ của khách chưa đăng nhập | Client | Zustand `persist` → localStorage | `guest-cart.store.ts` |
-| Phiên đăng nhập | Client, **chỉ bộ nhớ** | Zustand (không persist) | `session.store.ts` |
+| Người đang đăng nhập | Client | TanStack Query trên `GET /me`; phiên thật nằm ở cookie `HttpOnly` | `use-me.ts` |
 | Trạng thái form | Client | React Hook Form + Zod | Checkout, đăng nhập |
 
 Ba luật:
@@ -535,25 +536,27 @@ Next.js 16 bật **Cache Components**: dữ liệu mặc định lấy lúc có 
   - Đánh đổi: sản phẩm không có hoặc đã ẩn gọi `notFound()` **sau** khi khung trang đã gửi, nên HTTP status là `200` chứ không phải `404`. Next.js thêm `<meta name="robots" content="noindex">`, nên công cụ tìm kiếm không lập chỉ mục URL đó. Muốn status `404` thật thì phải biết sản phẩm không tồn tại trước khi gửi khung trang (prerender bằng `generateStaticParams` + `'use cache'`), tức là quay lại bài toán cache cờ còn hàng ở trên.
   - Xem lại khi: SEO cần status `404` thật, hoặc tách phần thông tin ít đổi (tên, mô tả, ảnh) ra cache riêng và chỉ lấy cờ còn hàng lúc có request.
 
-### 6.5. Đăng nhập trên trình duyệt ([ADR-0003](adr/0003-token-storage.md))
+### 6.5. Đăng nhập trên trình duyệt ([ADR-0003](adr/0003-server-side-session.md))
 
 ```mermaid
 sequenceDiagram
     participant B as Trình duyệt (React)
     participant A as API
-    B->>A: POST /auth/login {email, password}
-    A-->>B: 200 {accessToken, user} + Set-Cookie stridely_rt (HttpOnly, Path=/api/v1/auth)
-    Note over B: accessToken chỉ giữ trong session.store (bộ nhớ)
-    B->>A: GET /cart, Authorization: Bearer AT
-    A-->>B: 401 (AT hết hạn)
-    B->>A: POST /auth/refresh (cookie tự gửi, chỉ một lần dù nhiều request cùng 401)
-    A-->>B: 200 {accessToken mới} + cookie mới (xoay vòng)
-    B->>A: GET /cart lại với AT mới
+    B->>A: GET /me (lần tải trang đầu)
+    A-->>B: 401 + Set-Cookie XSRF-TOKEN (đọc được bằng JS)
+    B->>A: POST /auth/login {email, password}, header X-XSRF-TOKEN
+    A-->>B: 200 {user} + Set-Cookie stridely_session (HttpOnly), session ID mới
+    B->>A: GET /cart (cookie session tự gửi)
+    A-->>B: 200
+    B->>A: POST /auth/logout, header X-XSRF-TOKEN
+    A-->>B: 204, session bị xóa
 ```
 
-- Tải lại trang: `AuthProvider` gọi `/auth/refresh` một lần; `401` → là khách.
+- Tải lại trang: `useMe()` gọi `GET /me`; `200` là đã đăng nhập, `401` là khách. Không có token nào để làm mới.
+- Mọi request ghi: `api-client.ts` đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`.
+- Đăng nhập, đăng ký, đăng xuất xong: `invalidateQueries` cho `me` và các dữ liệu riêng.
 - Đăng nhập thành công: gộp giỏ tạm vào giỏ tài khoản (`POST /cart/merge`), xóa giỏ tạm (US-03, US-04).
-- **Không có `middleware.ts` chặn trang theo đăng nhập**: cookie refresh chỉ gửi tới `/api/v1/auth`, Next.js server không biết người dùng là ai. `RequireAuth` ở layout client lo việc chuyển hướng; quyền thật luôn do backend kiểm (`401`, `403`, đơn người khác → `404`).
+- `RequireAuth` ở layout client lo việc chuyển hướng tới `/login?next=`; quyền thật luôn do backend kiểm (`401`, `403`, đơn người khác → `404`). Cookie session cũng tới được Next.js server (cùng site), nên sau này có thể thêm chuyển hướng phía server nếu cần.
 - Next.js đặt header `Content-Security-Policy` trong `next.config.ts` (G8.01 mục 6.4); không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng.
 
 ### 6.6. Xử lý lỗi
@@ -562,7 +565,9 @@ sequenceDiagram
 |---|---|---|
 | `422 validation-error` | Form: `errors[].field` → `setError(field)` | Lỗi đỏ dưới đúng ô |
 | `409 out-of-stock`, `409 cart-empty` | Component gọi mutation, theo `problem.type` | Thông báo cụ thể, giỏ được tải lại |
-| `401` | `api-client.ts`: refresh một lần, thất bại → xóa phiên, chuyển tới `/login?next=` | Trang đăng nhập |
+| `401` | `api-client.ts`: xóa dữ liệu `me`, chuyển tới `/login?next=` | Trang đăng nhập |
+| `403 csrf-token-invalid` | `api-client.ts`: đọc lại cookie `XSRF-TOKEN`, gửi lại một lần | Thường không thấy gì |
+| `429 login-locked` | Form đăng nhập, đọc `Retry-After` | "Bạn đã nhập sai quá nhiều lần, thử lại sau N phút" |
 | `403` | `RequireAuth` / trang | Trang "Không có quyền" |
 | `404` | Server Component gọi `notFound()` | `not-found.tsx`; với trang lấy dữ liệu lúc có request, HTTP status vẫn `200` kèm `noindex` (mục 6.4) |
 | Lỗi khi render một phần trang | Error boundary tạo bằng `catchError` (`next/error`), có nút `retry()`; **không** `try/catch` quanh JSX hay quanh `fetch` (nuốt tín hiệu nội bộ của Next.js) | Báo lỗi tại chỗ, phần còn lại của trang vẫn chạy |

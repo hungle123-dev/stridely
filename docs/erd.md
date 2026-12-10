@@ -16,7 +16,6 @@ Nét liền: khóa ngoại thật, **trong cùng module**. Nét đứt: chỉ l�
 erDiagram
     %% ── users ──
     users ||--o{ addresses : "có"
-    users ||--o{ refresh_tokens : "có"
 
     %% ── catalog ──
     categories ||--o{ categories : "cha của"
@@ -41,7 +40,7 @@ erDiagram
     users {
         uuid id PK
         varchar email UK "chữ thường"
-        varchar password_hash
+        varchar password_hash "Argon2id"
         varchar full_name
         varchar role "CUSTOMER | ADMIN"
         bigint version
@@ -59,15 +58,12 @@ erDiagram
         varchar province
         boolean is_default
     }
-    refresh_tokens {
-        uuid id PK
-        uuid user_id FK
-        uuid family_id "các token xoay từ một lần đăng nhập"
-        char token_hash UK "SHA-256, không lưu nguyên văn"
-        timestamptz expires_at
-        timestamptz used_at "null = chưa dùng"
-        timestamptz revoked_at
-        timestamptz created_at
+    login_attempts {
+        varchar email PK "chữ thường, kể cả email chưa có tài khoản"
+        varchar client_ip PK
+        int failures
+        timestamptz window_started_at
+        timestamptz locked_until "null = không khóa"
     }
     categories {
         uuid id PK
@@ -163,7 +159,7 @@ erDiagram
 | Module | Aggregate root → bảng gốc | Entity con → bảng con |
 |---|---|---|
 | `users` | `User` → `users` | `Address` → `addresses` |
-| `users` | `RefreshTokenFamily` → `refresh_tokens` (các dòng cùng `family_id`) | — |
+| `users` | `LoginAttempts` → `login_attempts` (một dòng cho mỗi cặp email, IP) | — |
 | `catalog` | `Category` → `categories` | — |
 | `catalog` | `Product` → `products` | `ProductVariant` → `product_variants`, `ProductImage` → `product_images` |
 | `catalog` | `StockItem` → `stock_items` | — |
@@ -209,7 +205,10 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 
 9. **`order_status_history`** là entity con `OrderStatusChange` của aggregate `Order` (US-08).
 
-10. **`refresh_tokens` lưu hash, theo họ** ([ADR-0003](adr/0003-token-storage.md), G8.02 mục 7). Dùng lại token đã dùng → thu hồi mọi dòng cùng `family_id`. Dòng hết hạn được dọn định kỳ.
+10. **Đăng nhập không có bảng token.**
+    - Session nằm trong `spring_session` và `spring_session_attributes`. Đây là schema gốc của Spring Session JDBC, tạo bằng Flyway (V3), không phải aggregate của domain nên không vẽ trong sơ đồ. Spring Session tự xóa session hết hạn ([ADR-0003](adr/0003-server-side-session.md)).
+    - `login_attempts` không có khóa ngoại tới `users`: đếm cả email chưa có tài khoản, nếu không phản hồi sẽ lộ email nào đã đăng ký ([ADR-0004](adr/0004-login-throttling.md)).
+    - `users.email` có `CHECK (email = lower(email))`: ứng dụng chuẩn hóa chữ thường, ràng buộc chặn SQL viết tay lách quy ước đó.
 
 11. **Cây danh mục lưu bằng `parent_id` (adjacency list); lấy cả cây con bằng CTE đệ quy (`WITH RECURSIVE`).** US-01 cần "lọc theo `running` gồm cả danh mục con".
     - Đã cân nhắc **materialized path** (cột `path` như `/shoes/running/`, hoặc kiểu `ltree`): lấy cây con chỉ bằng `path LIKE '/shoes/%'`, breadcrumb rẻ. Loại cho bản 1 vì:
@@ -229,7 +228,8 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 | product_variants | `(size)` + `stock_items` partial index `WHERE on_hand > 0` | Lọc theo size còn hàng |
 | orders | `(user_id, created_at DESC)` | Lịch sử đơn hàng |
 | cart_items | `(cart_id, variant_id)` (unique) | Một biến thể một dòng |
-| refresh_tokens | `token_hash` (unique), `(family_id)` | Tra token khi refresh; thu hồi cả họ |
+| users | `email` (unique) | Đăng nhập; chặn trùng email kể cả khi hai người đăng ký cùng lúc |
+| spring_session | `session_id` (unique), `expiry_time`, `principal_name` | Tra session mỗi request; dọn session hết hạn; tìm mọi session của một người |
 
 Index cho lọc size sẽ được chốt sau khi đo bằng `EXPLAIN ANALYZE` với dữ liệu seed (NFR-02).
 

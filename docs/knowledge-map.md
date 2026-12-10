@@ -49,7 +49,7 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | G1.08 Clean code | Tên rõ, method ngắn, không comment thừa | 0+ | Spotless, review | ⚪ |
 | G1.09 Refactoring | Tách Service dài, xóa trùng lặp sau khi có test | 1–2 | PR `refactor:` | ⚪ |
 | G1.10 Code review | Tự review mọi PR theo checklist | 0+ | PR template | 🟡 |
-| G1.11 Đọc codebase lớn | Đọc mã nguồn Spring Security khi làm JWT | 1 | Ghi chú trong PR | ⚪ |
+| G1.11 Đọc codebase lớn | Đọc mã nguồn Spring Boot, Spring Security để biết cấu hình nào áp vào đâu (ví dụ cookie của Spring Session chỉ nhận `server.servlet.session.cookie.*` khi chạy server nhúng) | 1 | `SessionConfig`, ghi chú trong PR | 🟡 |
 
 ## G2: Yêu cầu và quy trình
 
@@ -130,8 +130,8 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | Bài | Áp dụng ở Stridely | Bản | Bằng chứng | |
 |---|---|---|---|---|
 | G8.01 OWASP Top 10 | Kiểm từng mục: IDOR (xem đơn người khác → 404), injection, cấu hình sai; XSS phía frontend: CSP, cấm `dangerouslySetInnerHTML` | 1 | Test phân quyền, header CSP | ⚪ |
-| G8.02 Authentication | BCrypt; JWT access 15 phút trong bộ nhớ; refresh 7 ngày trong cookie `HttpOnly; SameSite=Strict`, xoay vòng theo họ, phát hiện dùng lại, lưu hash; khóa sau 5 lần sai | 1 | [ADR-0003](adr/0003-token-storage.md) + IT | ⚪ |
-| G8.03 Authorization | RBAC `CUSTOMER`/`ADMIN`; kiểm quyền sở hữu tài nguyên (ABAC đơn giản) | 1 | Test cho mọi endpoint 👤🔑 | ⚪ |
+| G8.02 Authentication | Argon2id; session phía server (Spring Session JDBC) thay vì JWT, có so sánh; cookie `HttpOnly; SameSite=Lax; Secure`; đổi session ID khi đăng nhập; CSRF token kiểu SPA; lỗi đăng nhập chung một câu, cùng thời gian; khóa theo (email, IP) | 1 | [ADR-0003](adr/0003-server-side-session.md), [ADR-0004](adr/0004-login-throttling.md), `AuthApiIT` | 🟡 |
+| G8.03 Authorization | RBAC `CUSTOMER`/`ADMIN`; mặc định từ chối; kiểm quyền sở hữu tài nguyên (ABAC đơn giản) | 1 | `SecurityConfig`, `AuthorizationMatrixIT` | 🟡 |
 | G8.04 Mã hóa, secret | Secret chỉ qua env; không commit `.env`; quét secret trên CI | 0 | `.gitignore`, gitleaks | ⚪ |
 | G8.05 Bảo mật API, supply chain | Giới hạn body, CORS chặt, Dependabot, quét dependency (OWASP DC/Trivy) | 1–3 | CI | ⚪ |
 | G8.06 Threat modeling | STRIDE cho luồng đăng nhập và thanh toán | 2 | `docs/security/threat-model.md` | ⚪ |

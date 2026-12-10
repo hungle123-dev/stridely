@@ -63,7 +63,7 @@
 | CI | GitHub Actions |
 | Repo | Monorepo |
 
-Các lựa chọn để sau (sẽ có ADR riêng khi tới lúc): Redis (bản 2), nơi lưu ảnh (US-07), nơi deploy (bản 3), cách lưu token ([ADR-0003](0003-token-storage.md)).
+Các lựa chọn để sau (sẽ có ADR riêng khi tới lúc): Redis (bản 2), nơi lưu ảnh (US-07), nơi deploy (bản 3), cách lưu token ([ADR-0003](0003-server-side-session.md)).
 
 ## Hệ quả
 

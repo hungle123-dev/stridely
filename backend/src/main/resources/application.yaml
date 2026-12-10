@@ -19,6 +19,12 @@ spring:
   threads:
     virtual:
       enabled: true
+  session:
+    # Hết hạn sau 7 ngày không dùng (ADR-0003)
+    timeout: 7d
+    jdbc:
+      # Bảng do Flyway tạo (V3), không để Spring Session tự tạo
+      initialize-schema: never
 
 stridely:
   cors:

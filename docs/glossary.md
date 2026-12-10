@@ -15,11 +15,12 @@ Mỗi thuật ngữ có **một** tên tiếng Anh dùng trong code. Một từ 
 | `User` | Tài khoản | Người đã đăng ký, có email duy nhất và vai trò | Aggregate root |
 | `Role` | Vai trò | `CUSTOMER` hoặc `ADMIN` | Enum |
 | `Address` | Địa chỉ giao hàng | Địa chỉ người dùng lưu sẵn; tối đa 10, đúng một cái mặc định | Entity con của `User` |
-| `Email` | Email | Chuỗi email đã chuẩn hóa chữ thường | Value object |
-| `AccessToken` | Access token | JWT sống 15 phút, chứng minh "request này của ai" | (adapter bảo mật) |
-| `RefreshTokenFamily` | Họ refresh token | Các refresh token xoay vòng từ **một** lần đăng nhập; bị thu hồi cùng nhau | Aggregate root |
-| `rotate` | Xoay token | Cấp token mới, đánh dấu token cũ đã dùng | Hành vi của `RefreshTokenFamily` |
-| `revoke` | Thu hồi | Vô hiệu cả họ: khi đăng xuất hoặc phát hiện dùng lại | Hành vi của `RefreshTokenFamily` |
+| `Email` | Email | Chuỗi email đã bỏ khoảng trắng hai đầu và chuẩn hóa chữ thường: `An@Example.com` và `an@example.com` là một tài khoản | Value object |
+| `PasswordHash` | Hash mật khẩu | Kết quả Argon2id của mật khẩu; không bao giờ in ra log | Value object |
+| `LoginAttempts` | Lượt đăng nhập sai | Số lần sai của **một cặp** (email, IP) trong khung 15 phút, và khóa tới lúc nào | Aggregate root |
+| `recordFailure` | Ghi lần sai | Tăng bộ đếm; lần thứ 5 trong khung thì khóa 15 phút | Hành vi của `LoginAttempts` |
+| `AuthenticatedUser` | Người đang đăng nhập | ID và vai trò lưu trong session; controller nhận qua `@AuthenticationPrincipal` | (shared, adapter web) |
+| Session | Phiên đăng nhập | Dòng trong `spring_session`, trình duyệt chỉ giữ ID trong cookie `HttpOnly` | (hạ tầng, Spring Session) |
 
 ## catalog
 

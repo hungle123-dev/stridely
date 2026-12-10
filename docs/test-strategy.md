@@ -22,7 +22,8 @@ Không thể test hết, nên ưu tiên theo **khả năng xảy ra × mức ả
 | Đổi trạng thái đơn sai luật | Trung bình | Cao | 🟠 | Unit test bảng chuyển trạng thái đầy đủ |
 | Giá trong đơn sai khi sản phẩm đổi giá | Thấp | Cao | 🟠 | IT: đặt hàng, đổi giá, đọc lại đơn |
 | Lọc sản phẩm trả sai kết quả | Trung bình | Trung bình | 🟡 | `@DataJpaTest` với dữ liệu mẫu |
-| Lộ phiên đăng nhập qua XSS hoặc dùng lại refresh token bị đánh cắp | Thấp | Rất cao | 🟠 | IT xoay vòng và phát hiện dùng lại; kiểm header cookie và CSP ([ADR-0003](adr/0003-token-storage.md)) |
+| Lộ hoặc giả mạo phiên đăng nhập (XSS, CSRF, session fixation) | Thấp | Rất cao | 🟠 | IT: cookie `HttpOnly; SameSite=Lax; Secure`, đổi session ID khi đăng nhập, `POST` thiếu token CSRF → `403`; kiểm header CSP ([ADR-0003](adr/0003-server-side-session.md)) |
+| Dò mật khẩu, hoặc lợi dụng khóa đăng nhập để khóa người khác | Trung bình | Cao | 🟠 | Unit test ranh giới 4, 5 lần sai và hết khung; IT `429` + `Retry-After` qua HTTP; IP khác vẫn đăng nhập được ([ADR-0004](adr/0004-login-throttling.md)) |
 | Frontend và backend lệch hợp đồng API | Trung bình | Cao | 🟠 | CI sinh lại `types/api.d.ts` từ OpenAPI rồi `tsc --noEmit` |
 | Giao diện vỡ trên mobile | Trung bình | Trung bình | 🟡 | E2E với viewport mobile |
 
