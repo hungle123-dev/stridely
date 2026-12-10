@@ -162,7 +162,7 @@ Bản 1 là MVP: một website chạy được từ đầu tới cuối (xem hà
 |---|---|---|
 | Tìm không dấu (`unaccent` + `pg_trgm`, index GIN) | Khách gõ "giay chay bo" không ra "Giày chạy bộ" | US-01 |
 | Đo NFR-02 với 10.000 sản phẩm: `EXPLAIN ANALYZE`, index tổng hợp, partial, covering, k6 | Chưa có số đo cho mục tiêu p95 < 200ms | US-01 |
-| Optimistic locking cho giỏ | Hai tab cùng sửa số lượng ghi đè lên nhau | US-04 |
+| So sánh khóa giỏ: pessimistic (MVP đang dùng, erd.md quyết định 6) với optimistic `version` | Đo khi nhiều tab cùng sửa một giỏ; chọn cách hợp hơn | US-04 |
 | So sánh 3 cách chống bán vượt (pessimistic, optimistic, `UPDATE` có điều kiện) + ADR | MVP chỉ làm một cách | US-05 |
 | Chống deadlock: khóa biến thể theo thứ tự `variant_id` | Đơn nhiều biến thể đặt cùng lúc có thể deadlock | US-05 |
 | Sổ cái tồn kho `stock_movements` + test đối soát; ADR so với event sourcing | Không trả lời được "vì sao tồn kho còn 3" | US-05, US-07 |

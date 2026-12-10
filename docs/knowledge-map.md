@@ -166,7 +166,7 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | Bản 0: walking skeleton | G1.03, G1.04, G1.05, G4.03, G4.08, G6.01, G6.03 |
 | US-03 Đăng ký, đăng nhập | G8.02, G8.03, G8.04 |
 | US-01, US-02 Catalog | G4.01, G4.04, G4.05, G0.11, G0.12 |
-| US-04 Giỏ hàng | G0.07, G4.01 mục 4 (idempotent PUT) |
+| US-04 Giỏ hàng | G0.07, G4.01 mục 4 (idempotent PUT), G0.15 mục 4 (read-modify-write: hai tab ghi đè giỏ của nhau) và mục 5 (khóa), khóa dòng `SELECT ... FOR UPDATE` |
 | US-05 Đặt hàng | **G0.15, G4.06, G4.07, G4.12, G5.03** |
 | US-07, US-08 Admin | G3.05 (State), G5.06 mục 7 (chuyển trạng thái), G8.03 |
 | Bản 2 Limited Drop | G9.06 → G4.10 → G9.04 → G9.05 → G5.04 |

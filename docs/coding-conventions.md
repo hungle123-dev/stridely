@@ -456,7 +456,8 @@ public interface CatalogApi {
   record StockRequest(UUID variantId, int quantity) {}
   record ReservationResult(boolean success, List<Shortage> shortages) {}
   record Shortage(String sku, int available, int requested) {}
-  record VariantSnapshot(UUID id, String sku, String productName, String size, String color, long priceVnd) {}
+  record VariantSnapshot(UUID id, String sku, String productName, String productSlug, String size, String color,
+                         long price, int onHand) {}
 }
 ```
 
@@ -526,14 +527,15 @@ void delivered_order_cannot_go_back_to_pending() {
 
 | Loại | Tên file | Ví dụ export |
 |---|---|---|
-| Gọi API + query | `get-<thing>.ts` | `getCart()`, `cartQueryOptions()`, `useCart()` |
+| Gọi API + query | `get-<thing>.ts` | `getCart()`, `cartQueryOptions()` |
 | Gọi API ghi | `<verb>-<thing>.ts` | `setItemQuantity()`, `useSetItemQuantity()` |
-| Query key | `api/keys.ts` | `cartKeys.all`, `cartKeys.detail()` |
-| Schema Zod | `<thing>.schema.ts` | `quantitySchema`, `type QuantityInput` |
-| Store Zustand | `<thing>.store.ts` | `useGuestCartStore` |
-| Hàm thuần | `lib/<verb>-<thing>.ts` | `mergeGuestCart()` |
+| Query key | `api/keys.ts` | `cartKeys.cart`, `authKeys.me` |
+| Schema Zod | `<thing>.schema.ts` | `logInSchema`, `type LogInInput` |
+| Store ở trình duyệt | `stores/<thing>.store.ts` | `guestCart`, `useGuestCartItems()` |
+| Hook | `hooks/use-<thing>.ts` | `useCart()`, `useMergeGuestCart()` |
+| Hàm thuần | `lib/<thing>.ts` | `sizesOf()`, `parseProductSearch()` |
 | Component | `<thing>.tsx` | `CartLine` |
-| Test | cạnh file: `<file>.test.ts(x)` | `merge-guest-cart.test.ts` |
+| Test | cạnh file: `<file>.test.ts(x)` | `guest-cart.store.test.ts` |
 
 ## 10. Trang (`app/`)
 
@@ -578,10 +580,9 @@ Chỉ export những gì nơi khác cần. Không `export *`.
 
 ```ts
 // features/cart/index.ts
-export { AddToCartButton } from './components/add-to-cart-button';
-export { CartView } from './components/cart-view';
-export { MiniCartBadge } from './components/mini-cart-badge';
-export { useMergeGuestCartOnLogin } from './hooks/use-merge-guest-cart-on-login';
+export { AddToCartButton } from "./components/add-to-cart-button";
+export { CartLink } from "./components/cart-link";
+export { CartSection } from "./components/cart-section";
 ```
 
 ### 11.2. `api/`: gọi backend
@@ -593,43 +594,28 @@ export { useMergeGuestCartOnLogin } from './hooks/use-merge-guest-cart-on-login'
 ```ts
 // features/cart/api/keys.ts
 export const cartKeys = {
-  all: ['cart'] as const,
+  cart: ["cart"] as const,
 };
 
 // features/cart/api/get-cart.ts
-import { queryOptions, useQuery } from '@tanstack/react-query';
-import { browserApiClient } from '@/lib/browser-api-client';
-import type { components } from '@/types/api';
-import type { Cart } from '../types';
-import { cartKeys } from './keys';
-
-type CartResponse = components['schemas']['CartResponse'];
+type CartResponse = components["schemas"]["CartResponse"];
 
 export async function getCart(): Promise<Cart> {
-  return toCart(await browserApiClient.get<CartResponse>('/cart'));
+  return toCart(await browserApiClient.get<CartResponse>("/api/v1/cart"));
 }
 
-export const cartQueryOptions = () => queryOptions({ queryKey: cartKeys.all, queryFn: getCart });
+export const cartQueryOptions = () => queryOptions({ queryKey: cartKeys.cart, queryFn: getCart });
 
-export const useServerCart = (enabled: boolean) => useQuery({ ...cartQueryOptions(), enabled });
-
-function toCart(r: CartResponse): Cart {
-  return {
-    lines: r.items.map((i) => ({
-      variantId: i.variantId, sku: i.sku, name: i.productName, size: i.size, color: i.color,
-      unitPrice: i.unitPrice, quantity: i.quantity, inStock: i.inStock,
-    })),
-    subtotal: r.subtotal,
-  };
+export function toCart(response: CartResponse): Cart {
+  return { items: response.items.map((item) => ({ variantId: item.variantId, /* ... */ })), subtotal: response.subtotal };
 }
 
-// features/cart/api/set-item-quantity.ts
+// features/cart/api/set-item-quantity.ts: response là cả giỏ nên ghi thẳng vào cache, khỏi gọi lại GET
 export function useSetItemQuantity() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ variantId, quantity }: { variantId: string; quantity: number }) =>
-      browserApiClient.put<CartResponse>(`/cart/items/${variantId}`, { quantity }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.all }),
+    mutationFn: setItemQuantity,
+    onSuccess: (cart) => queryClient.setQueryData(cartKeys.cart, cart),
   });
 }
 ```
@@ -639,7 +625,7 @@ export function useSetItemQuantity() {
 | Quy tắc | Vì sao |
 |---|---|
 | Nhận dữ liệu qua props có kiểu giao diện, không nhận kiểu API | API đổi tên trường không lan ra giao diện |
-| Component trình bày không gọi API; component "nối dây" (`CartView`) gọi hook rồi truyền props | Dễ test, dễ tái dùng |
+| Component trình bày không gọi API; component "nối dây" (`CartSection`) gọi hook rồi truyền props | Dễ test, dễ tái dùng |
 | Mỗi file một component chính; component phụ nhỏ được để cùng file | Dễ tìm |
 | Không tính tiền, không quyết định còn hàng; chỉ hiển thị `inStock`, `subtotal` server trả | Backend là nguồn sự thật |
 | Truy cập được: dùng phần tử ngữ nghĩa, `label` cho input, focus nhìn thấy được | Testing Library tìm theo role, cũng là test truy cập |
@@ -662,32 +648,32 @@ ESLint chặn `<button>`, `<select>`, `<main>` ngoài `components/ui` và `compo
 ### 11.4. `schemas/`: Zod
 
 - Một schema cho mỗi form, suy ra kiểu bằng `z.infer`. Luật dùng chung giữa các form (email, độ dài mật khẩu) để ở một file `<thing>.schema.ts` riêng (`credentials.schema.ts`), không import chéo giữa hai schema form.
-- Giới hạn **chép từ** luật backend để báo lỗi sớm (số lượng 1–10, mật khẩu ≥ 8 ký tự); backend vẫn kiểm lại.
+- Giới hạn **chép từ** luật backend để báo lỗi sớm (mật khẩu 8–128 ký tự, số lượng 1–10 ở `features/cart/lib/limits.ts`); backend vẫn kiểm lại.
 
 ```ts
-export const quantitySchema = z.object({ quantity: z.number().int().min(1).max(10) });
-export type QuantityInput = z.infer<typeof quantitySchema>;
+export const logInSchema = z.object({ email: emailSchema, password: z.string().min(1, "Nhập mật khẩu.") });
+export type LogInInput = z.infer<typeof logInSchema>;
 ```
 
-### 11.5. `stores/`: Zustand
+### 11.5. `stores/`: dữ liệu chỉ ở trình duyệt
 
-- Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, trạng thái giao diện. Người đang đăng nhập là dữ liệu server (`GET /me`), nằm trong TanStack Query.
-- `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-server-side-session.md)).
-- Đọc bằng selector (`useGuestCartStore((s) => s.lines)`) để tránh render lại thừa.
+- Chỉ cho trạng thái **không đến từ server**: hiện chỉ có giỏ tạm của khách (`guest-cart.store.ts`). Người đang đăng nhập là dữ liệu server (`GET /me`), nằm trong TanStack Query.
+- Viết bằng `useSyncExternalStore` của React + `localStorage`, không thêm thư viện store (ghi chú US-04 ở [ADR-0002](adr/0002-tech-stack.md)). Server snapshot là giỏ rỗng để không lệch hydration; dữ liệu đọc từ `localStorage` kiểm bằng Zod vì có thể cũ hoặc bị sửa tay.
+- **Không bao giờ** lưu token ở trình duyệt ([ADR-0003](adr/0003-server-side-session.md)).
 
 ### 11.6. `lib/`: hàm thuần
 
-Logic không cần React (gộp giỏ, đọc bộ lọc từ URL) để ở đây, test bằng Vitest không cần render.
+Logic không cần React (chọn size theo màu, đọc bộ lọc từ URL) để ở đây, test bằng Vitest không cần render.
 
 ## 12. Form
 
 ```tsx
-export function QuantityForm({ variantId, defaultQuantity }: Props) {
-  const form = useForm<QuantityInput>({ resolver: zodResolver(quantitySchema), defaultValues: { quantity: defaultQuantity } });
-  const setQuantity = useSetItemQuantity();
+export function LogInForm() {
+  const logIn = useLogIn();
+  const form = useForm<LogInInput>({ resolver: zodResolver(logInSchema), defaultValues: { email: "", password: "" } });
 
   const onSubmit = form.handleSubmit((values) =>
-    setQuantity.mutate({ variantId, ...values }, { onError: (e) => applyProblemToForm(e, form.setError) }));
+    logIn.mutate(values, { onError: (error) => applyProblemToForm(error, form.setError) }));
 
   return (/* <form onSubmit={onSubmit}> ... */);
 }

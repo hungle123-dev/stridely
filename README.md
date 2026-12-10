@@ -2,7 +2,7 @@
 
 Website bán giày và đồ thể thao, xây như một sản phẩm thật: có yêu cầu, thiết kế, quyết định kiến trúc được ghi lại, test tự động và số liệu đo được.
 
-> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01 (danh sách sản phẩm có lọc), US-02 (chi tiết sản phẩm, chọn size) và US-03 (đăng ký, đăng nhập bằng session, khóa đăng nhập). Xem [lộ trình](#lộ-trình).
+> **Trạng thái:** đang làm **bản 1**. Bản 0 (tài liệu nền, walking skeleton, test kiến trúc, CI) đã xong. Bản 1 đã có US-01 (danh sách sản phẩm có lọc), US-02 (chi tiết sản phẩm, chọn size) US-03 (đăng ký, đăng nhập bằng session, khóa đăng nhập) và US-04 (giỏ hàng, gộp giỏ tạm khi đăng nhập). Xem [lộ trình](#lộ-trình).
 
 <!-- Thêm ảnh chụp màn hình hoặc GIF demo khi có giao diện -->
 
@@ -41,7 +41,7 @@ Tài liệu được viết **đúng lúc cần**: design doc, threat model, run
 |---|---|
 | Backend | Java 25, Spring Boot 4 (Web MVC, Data JPA, Security, Validation), Spring Modulith, Flyway, springdoc-openapi |
 | Kiến trúc | Modular monolith + hexagonal + DDD ([ADR-0001](docs/adr/0001-modular-monolith-hexagonal-ddd.md)) |
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, Zustand, React Hook Form + Zod; test: Vitest, Testing Library, MSW, Playwright |
+| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form + Zod; test: Vitest, Testing Library, MSW, Playwright |
 | Database | PostgreSQL |
 | Test | JUnit 5, AssertJ, Testcontainers, ArchUnit, Vitest, Playwright, k6 |
 | Hạ tầng | Docker Compose, GitHub Actions |
@@ -84,7 +84,7 @@ Mở web ở **http://localhost:8000**. Nginx chuyển `/api/` tới backend, c�
 | Bản | Nội dung | Trạng thái |
 |---|---|---|
 | 0 | Tài liệu nền; walking skeleton: repo, Docker Compose, health check, Flyway, CI | ✅ Xong |
-| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01..US-03 xong; US-04..08 chưa |
+| 1 | Cửa hàng cơ bản: xem, lọc, giỏ hàng, đặt hàng COD, quản trị | 🟡 Đang làm: US-01..US-04 xong; US-05..08 chưa |
 | 2 | Limited Drop, thanh toán sandbox, Redis, load test | ⚪ |
 | 3 | Vận hành: log, metric, deploy, runbook | ⚪ |
 

@@ -445,17 +445,17 @@ frontend/
     │   │   ├── index.ts                    API công khai của feature
     │   │   ├── api/                        get-categories.ts, get-products.ts, get-product.ts (server-only)
     │   │   ├── components/                 CategorySection, ProductListSection, ProductDetailSection (trang dùng);
-    │   │   │                               ProductFilters, ProductGrid, ProductCard, VariantPicker, AddToCartButton...
+    │   │   │                               ProductFilters, ProductGrid, ProductCard, VariantPicker...
     │   │   ├── lib/                        product-search.ts: đọc/ghi bộ lọc trên URL; variant-selection.ts (hàm thuần)
     │   │   └── types.ts                    kiểu riêng của giao diện (nếu khác kiểu API)
     │   ├── cart/
     │   │   ├── index.ts
     │   │   ├── api/                        get-cart.ts, set-item-quantity.ts, remove-item.ts, merge-cart.ts
-    │   │   ├── components/                 CartLine, CartSummary, AddToCartButton
-    │   │   ├── stores/guest-cart.store.ts  Zustand persist → localStorage (chỉ khi chưa đăng nhập)
-    │   │   ├── schemas/quantity.schema.ts  Zod
-    │   │   ├── lib/merge-guest-cart.ts     hàm thuần
-    │   │   └── hooks/use-cart.ts           một hook che hai nguồn: giỏ server hoặc giỏ tạm
+    │   │   ├── components/                 CartSection (trang /cart), CartLine, CartLink (header), AddToCartButton
+    │   │   ├── stores/guest-cart.store.ts  giỏ tạm ở localStorage, đọc bằng useSyncExternalStore (chỉ khi chưa đăng nhập)
+    │   │   ├── lib/limits.ts               giới hạn 10 cái một dòng, 20 dòng (chép từ backend)
+    │   │   └── hooks/                      use-cart.ts: một hook che hai nguồn (giỏ server hoặc giỏ tạm);
+    │   │                                   use-merge-guest-cart.ts: gộp giỏ tạm khi đã đăng nhập
     │   ├── auth/
     │   │   ├── index.ts
     │   │   ├── api/                        get-me.ts (getMe, useMe: GET /me), log-in.ts, register.ts, log-out.ts, keys.ts
@@ -511,14 +511,14 @@ Kiểu API (`components['schemas']['OrderResponse']`) chỉ xuất hiện trong 
 | Công khai, cần SEO | **Server Component** | `'use cache'` + `cacheLife` (Next.js 16, Cache Components), hoặc lấy lúc có request trong `<Suspense>` | Danh sách, chi tiết sản phẩm, danh mục |
 | Riêng của người dùng | **Client Component** | TanStack Query | Giỏ, đơn hàng, địa chỉ, admin |
 | Trạng thái trên URL | URL search params | `searchParams` của trang, đọc bằng `features/catalog/lib/product-search.ts`; bộ lọc là form GET | Bộ lọc size, màu, trang |
-| Giỏ của khách chưa đăng nhập | Client | Zustand `persist` → localStorage | `guest-cart.store.ts` |
+| Giỏ của khách chưa đăng nhập | Client | `localStorage` + `useSyncExternalStore` của React | `guest-cart.store.ts` |
 | Người đang đăng nhập | Client | TanStack Query trên `GET /me`; phiên thật nằm ở cookie `HttpOnly` | `use-me.ts` |
 | Trạng thái form | Client | React Hook Form + Zod | Checkout, đăng nhập |
 
 Ba luật:
-- Dữ liệu từ server **chỉ** nằm trong TanStack Query (hoặc Server Component), không chép sang Zustand.
+- Dữ liệu từ server **chỉ** nằm trong TanStack Query (hoặc Server Component), không chép sang store ở trình duyệt.
 - Không lấy cùng một dữ liệu bằng hai cách.
-- Sau khi ghi (mutation), `invalidateQueries` theo **query key** đặt tên tập trung (`cartKeys.all`, `orderKeys.detail(code)`).
+- Sau khi ghi (mutation): response trả cả tài nguyên thì `setQueryData` (giỏ, `me`); không thì `invalidateQueries`. Query key đặt tên tập trung trong `api/keys.ts` (`cartKeys.cart`, `authKeys.me`).
 
 Trạng thái tồn kho không được cache lâu; nút "Thêm vào giỏ" luôn để backend quyết định (`409 out-of-stock`).
 
@@ -556,7 +556,7 @@ sequenceDiagram
 - Tải lại trang: `useMe()` gọi `GET /me`; `200` là đã đăng nhập, `401` là khách. Không có token nào để làm mới.
 - Mọi request ghi: `browser-api-client.ts` đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`.
 - Đăng nhập, đăng ký xong: response đã có người dùng nên ghi thẳng vào `me` (`setQueryData`), không gọi lại `GET /me`.
-- Đăng nhập thành công: gộp giỏ tạm vào giỏ tài khoản (`POST /cart/merge`), xóa giỏ tạm (US-04).
+- Đã đăng nhập mà còn giỏ tạm: `CartLink` ở header gộp vào giỏ tài khoản (`POST /cart/merge`) rồi xóa giỏ tạm (US-04). Đặt ở header nên áp dụng cho mọi cách đăng nhập (trang đăng nhập, đăng ký, phiên còn hạn).
 - `RequireAuth` ở layout client lo việc chuyển hướng tới `/login?next=`; quyền thật luôn do backend kiểm (`401`, `403`, đơn người khác → `404`). Cookie session cũng tới được Next.js server (cùng site), nên sau này có thể thêm chuyển hướng phía server nếu cần.
 - Next.js đặt header `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy` trong `next.config.ts` (G8.01 mục 6.4); không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng.
   - `connect-src` chỉ cho `'self'` và origin của API: script lạ (nếu lọt vào) không gửi dữ liệu đi nơi khác được.
@@ -584,7 +584,7 @@ Văn bản hiển thị cho từng `problem.type` nằm ở một chỗ: `lib/pr
 
 | Tầng | Công cụ | Test gì |
 |---|---|---|
-| Hàm thuần | Vitest | `merge-guest-cart`, `product-filters`, `format`, schema Zod |
+| Hàm thuần | Vitest | `variant-selection`, `product-search`, `money`, schema Zod, `guest-cart.store` |
 | Component | Vitest + Testing Library + **MSW** | Chọn size, thêm vào giỏ, form checkout hiện lỗi 422 đúng ô |
 | Kiến trúc | `eslint-plugin-boundaries` | Luật phụ thuộc mục 6.3 |
 | Hợp đồng | `gen:api` + `tsc --noEmit` trên CI | Kiểu frontend khớp OpenAPI của backend |

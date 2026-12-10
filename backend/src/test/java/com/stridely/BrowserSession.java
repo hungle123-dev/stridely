@@ -1,4 +1,4 @@
-package com.stridely.users.adapter.in.web;
+package com.stridely;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,48 +11,59 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester.MockMvcRequest
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * Giả một tab trình duyệt: giữ cookie giữa các request và gửi token CSRF đúng như frontend sẽ làm (đọc cookie
- * {@code XSRF-TOKEN}, gửi lại qua header {@code X-XSRF-TOKEN}).
+ * Giả một tab trình duyệt cho integration test của mọi module: giữ cookie giữa các request và gửi token CSRF đúng như
+ * frontend sẽ làm (đọc cookie {@code XSRF-TOKEN}, gửi lại qua header {@code X-XSRF-TOKEN}).
  */
-final class BrowserSession {
+public final class BrowserSession {
 
     private final MockMvcTester mvc;
     private final Map<String, Cookie> cookies = new LinkedHashMap<>();
 
-    BrowserSession(MockMvcTester mvc) {
+    public BrowserSession(MockMvcTester mvc) {
         this.mvc = mvc;
     }
 
-    MvcTestResult get(String uri) {
+    public MvcTestResult get(String uri) {
         return send(mvc.get().uri(uri));
     }
 
     /** POST kèm token CSRF; lấy token bằng một GET trước nếu chưa có, như lần tải trang đầu tiên. */
-    MvcTestResult post(String uri, String json) {
+    public MvcTestResult post(String uri, String json) {
+        return send(withJson(mvc.post().uri(uri), json, csrfToken()));
+    }
+
+    public MvcTestResult put(String uri, String json) {
+        return send(withJson(mvc.put().uri(uri), json, csrfToken()));
+    }
+
+    public MvcTestResult delete(String uri) {
+        return send(withJson(mvc.delete().uri(uri), null, csrfToken()));
+    }
+
+    public MvcTestResult postWithoutCsrf(String uri, String json) {
+        return send(withJson(mvc.post().uri(uri), json, null));
+    }
+
+    public Cookie cookie(String name) {
+        return cookies.get(name);
+    }
+
+    private String csrfToken() {
         if (!cookies.containsKey("XSRF-TOKEN")) {
             get("/api/v1/categories");
         }
         assertThat(cookies).containsKey("XSRF-TOKEN");
-        return postWithoutCsrf(uri, json, cookies.get("XSRF-TOKEN").getValue());
+        return cookies.get("XSRF-TOKEN").getValue();
     }
 
-    MvcTestResult postWithoutCsrf(String uri, String json) {
-        return postWithoutCsrf(uri, json, null);
-    }
-
-    private MvcTestResult postWithoutCsrf(String uri, String json, String csrfToken) {
-        var request = mvc.post().uri(uri).contentType(MediaType.APPLICATION_JSON);
+    private static MockMvcRequestBuilder withJson(MockMvcRequestBuilder request, String json, String csrfToken) {
         if (json != null) {
-            request.content(json);
+            request.contentType(MediaType.APPLICATION_JSON).content(json);
         }
         if (csrfToken != null) {
             request.header("X-XSRF-TOKEN", csrfToken);
         }
-        return send(request);
-    }
-
-    Cookie cookie(String name) {
-        return cookies.get(name);
+        return request;
     }
 
     private MvcTestResult send(MockMvcRequestBuilder request) {

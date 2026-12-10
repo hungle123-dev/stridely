@@ -106,16 +106,14 @@ erDiagram
         timestamptz updated_at
     }
     carts {
-        uuid id PK
-        uuid user_id UK "không FK: khác module"
-        bigint version
+        uuid user_id PK "không FK: khác module"
         timestamptz updated_at
     }
     cart_items {
-        bigint id PK
-        uuid cart_id FK
-        uuid variant_id "không FK: khác module"
+        uuid user_id PK,FK
+        uuid variant_id PK "không FK: khác module"
         int quantity "CHECK 1..10"
+        timestamptz added_at
     }
     orders {
         uuid id PK
@@ -198,6 +196,8 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 5. **`orders` và `order_items` chép dữ liệu tại thời điểm đặt** (tên, giá, size, địa chỉ). Đây là `OrderItem` và `ShippingAddress` của context `orders`, khác với `Product` của `catalog` ([glossary.md](glossary.md)). Admin sửa giá hay khách đổi địa chỉ sau đó thì đơn cũ vẫn đúng (US-05). Đây là phi chuẩn hóa có chủ đích (G0.17).
 
 6. **Mỗi aggregate root có cột `version`** để optimistic locking: hai admin sửa cùng sản phẩm thì người lưu sau nhận `409` thay vì ghi đè im lặng.
+   - Ngoại lệ là `carts` (US-04) và `login_attempts` (ADR-0004): mọi lần ghi khóa dòng bằng `INSERT ... ON CONFLICT DO NOTHING` rồi `SELECT ... FOR UPDATE`. Hai tab cùng sửa giỏ thì xếp hàng thay vì báo `409`: khách không phải thử lại, và lần ghi đầu tiên tạo giỏ không bị trùng. Giá phải trả: lần ghi sau phải chờ lần trước xong; chấp nhận được vì mỗi người chỉ khóa giỏ của mình (G0.15 mục 4, 5).
+   - Mỗi người một giỏ nên `carts` dùng `user_id` làm khóa chính, `cart_items` dùng `(user_id, variant_id)`: không cần ID riêng.
 
 7. **Tiền lưu bằng `bigint` theo đơn vị đồng** (khớp value object `Money`), không dùng số thực.
 
@@ -227,7 +227,7 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 | product_variants | `(product_id)` | Lấy biến thể của sản phẩm |
 | product_variants | `(size)` + `stock_items` partial index `WHERE on_hand > 0` | Lọc theo size còn hàng |
 | orders | `(user_id, created_at DESC)` | Lịch sử đơn hàng |
-| cart_items | `(cart_id, variant_id)` (unique) | Một biến thể một dòng |
+| cart_items | `(user_id, variant_id)` (khóa chính) | Một biến thể một dòng; lấy các dòng của một giỏ |
 | users | `email` (unique) | Đăng nhập; chặn trùng email kể cả khi hai người đăng ký cùng lúc |
 | spring_session | `session_id` (unique), `expiry_time`, `principal_name` | Tra session mỗi request; dọn session hết hạn; tìm mọi session của một người |
 

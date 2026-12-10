@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
+
+import { renderWithProviders } from "@/test/render";
 
 import type { ProductDetail, ProductVariant } from "../types";
 import { ProductPurchase } from "./product-purchase";
@@ -39,7 +41,7 @@ const aeroRun = product([
 describe("ProductPurchase", () => {
   it("US-02: an out-of-stock size is greyed out and cannot be chosen", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
 
     const size40 = screen.getByRole("radio", { name: "40, hết hàng" });
     expect(size40).toBeDisabled();
@@ -50,7 +52,7 @@ describe("ProductPurchase", () => {
 
   it("US-02: the keyboard skips an out-of-stock size", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
     await user.click(screen.getByRole("radio", { name: "39" }));
 
     await user.keyboard("{ArrowRight}");
@@ -60,7 +62,7 @@ describe("ProductPurchase", () => {
 
   it("US-02: adding to cart without a size asks for a size", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
 
     await user.click(screen.getByRole("button", { name: "Thêm vào giỏ" }));
 
@@ -68,21 +70,21 @@ describe("ProductPurchase", () => {
     expect(screen.getByRole("group", { name: "Size" })).toHaveAccessibleDescription("Vui lòng chọn size.");
   });
 
-  it("clears the size message once a size is chosen", async () => {
+  it("clears the size message once a size is chosen and adds to the cart", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
     await user.click(screen.getByRole("button", { name: "Thêm vào giỏ" }));
 
     await user.click(screen.getByRole("radio", { name: "39" }));
     await user.click(screen.getByRole("button", { name: "Thêm vào giỏ" }));
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByRole("status")).toHaveTextContent("Đã chọn size 39");
+    expect(await screen.findByText("Đã thêm vào giỏ.", { exact: false })).toBeVisible();
   });
 
   it("shows the starting price until a size is chosen, then the price of that variant", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
     expect(screen.getByText("Từ 1.790.000 ₫")).toBeInTheDocument();
 
     await user.click(screen.getByRole("radio", { name: "41" }));
@@ -92,7 +94,7 @@ describe("ProductPurchase", () => {
 
   it("shows the sizes of the chosen colour, in shelf order", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
 
     const sizes = within("Size").map((radio) => radio.getAttribute("value"));
     expect(sizes).toEqual(["39", "40", "41"]);
@@ -103,7 +105,7 @@ describe("ProductPurchase", () => {
 
   it("drops the chosen size when the new colour does not have it in stock", async () => {
     const user = userEvent.setup();
-    render(<ProductPurchase product={aeroRun} />);
+    renderWithProviders(<ProductPurchase product={aeroRun} />);
     await user.click(screen.getByRole("radio", { name: "39" }));
 
     await user.click(screen.getByRole("radio", { name: "Trắng" }));
@@ -113,7 +115,7 @@ describe("ProductPurchase", () => {
   });
 
   it("disables the button when every variant is sold out", () => {
-    render(
+    renderWithProviders(
       <ProductPurchase product={product([variant("black", "40", false), variant("black", "41", false)])} />,
     );
 

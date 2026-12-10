@@ -73,6 +73,13 @@ class ProductFixture {
         return this;
     }
 
+    UUID variantId(String size, String color) {
+        return jdbc.sql("SELECT id FROM product_variants WHERE product_id = ? AND size = ? AND color = ?")
+                .params(id, size, color)
+                .query(UUID.class)
+                .single();
+    }
+
     private ProductFixture update(String assignment, Object value) {
         jdbc.sql("UPDATE products SET " + assignment + " WHERE id = ?")
                 .params(value, id)

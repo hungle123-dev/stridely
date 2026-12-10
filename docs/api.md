@@ -102,7 +102,7 @@ Frontend rẽ nhánh theo `type`, không theo `detail` (câu chữ có thể đ�
 
 Mã `code` trong `errors[]` của `422`: `required`, `too-short`, `too-long`, `too-small`, `too-large`, `not-allowed`, `invalid`.
 
-Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, `forbidden`, `csrf-token-invalid`, `not-found`, `email-already-used`, `invalid-credentials`, `login-locked`, `out-of-stock`, `cart-empty`, `invalid-order-transition`, `sku-already-exists`, `idempotency-key-reused`, `internal-error` (500).
+Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, `forbidden`, `csrf-token-invalid`, `not-found`, `email-already-used`, `invalid-credentials`, `login-locked`, `out-of-stock`, `cart-full`, `cart-empty`, `invalid-order-transition`, `sku-already-exists`, `idempotency-key-reused`, `internal-error` (500).
 
 ### 1.4. Gửi lại an toàn (idempotency)
 
@@ -215,12 +215,29 @@ Khách chỉ thấy `inStock` (còn hay hết), không thấy số tồn kho ch�
 
 | Method | Path | Quyền | Mô tả | Lỗi chính |
 |---|---|---|---|---|
-| GET | `/cart` | 👤 | Xem giỏ, kèm tạm tính | |
-| PUT | `/cart/items/{variantId}` | 👤 | Đặt số lượng (body `{"quantity": 2}`) | `404`, `409 out-of-stock`, `422` |
-| DELETE | `/cart/items/{variantId}` | 👤 | Xóa một dòng | |
-| POST | `/cart/merge` | 👤 | Gộp giỏ tạm (lưu ở trình duyệt khi chưa đăng nhập) vào giỏ tài khoản | |
+| GET | `/cart` | 👤 | Xem giỏ, kèm tạm tính; chưa có giỏ thì trả giỏ rỗng | |
+| PUT | `/cart/items/{variantId}` | 👤 | Đặt số lượng 1–10 (body `{"quantity": 2}`); chưa có dòng thì thêm | `404 not-found`, `409 out-of-stock`, `409 cart-full`, `422` |
+| DELETE | `/cart/items/{variantId}` | 👤 | Xóa một dòng; dòng không có thì không làm gì | |
+| POST | `/cart/merge` | 👤 | Gộp giỏ tạm (lưu ở trình duyệt khi chưa đăng nhập) vào giỏ tài khoản; body `{"items": [{"variantId": "...", "quantity": 2}]}`, tối đa 20 dòng | `422` |
 
-Dùng `PUT` với số lượng tuyệt đối thay vì `POST` "thêm 1": gửi lại nhiều lần vẫn cho cùng kết quả.
+Mọi endpoint trả `200` kèm **cả giỏ** (`CartResponse`), kể cả `DELETE`: frontend thay cả giỏ trong cache, khỏi gọi lại `GET`.
+
+```json
+{
+  "items": [{
+    "variantId": "01a2...", "sku": "AR3-BLA-41", "productName": "Aero Run 3", "productSlug": "aero-run-3",
+    "size": "41", "color": "black", "unitPrice": {"amount": "1890000", "currency": "VND"},
+    "quantity": 2, "lineTotal": {"amount": "3780000", "currency": "VND"}, "inStock": true
+  }],
+  "subtotal": {"amount": "3780000", "currency": "VND"}
+}
+```
+
+- Dùng `PUT` với số lượng tuyệt đối thay vì `POST` "thêm 1": gửi lại nhiều lần vẫn cho cùng kết quả. "Thêm vào giỏ" gửi số đang có + 1.
+- Giá là giá hiện tại của catalog, chưa chốt; đặt hàng mới chốt (US-05). `inStock` là tồn kho đủ cho **số lượng của dòng**, không trả số tồn kho.
+- `409 out-of-stock`: số lượng lớn hơn tồn kho, giỏ giữ nguyên. `409 cart-full`: thêm dòng thứ 21. `404`: biến thể không có, hoặc sản phẩm chưa bán hay đã ẩn.
+- Dòng của sản phẩm vừa bị ẩn không hiện trong giỏ (vẫn nằm trong database, hiện lại nếu bán lại).
+- `merge` không báo lỗi nghiệp vụ: cộng dồn số lượng, cắt về 10 và về tồn kho, bỏ qua dòng hết hàng, sản phẩm đã ẩn hoặc vượt 20 dòng; không bao giờ giảm số lượng đã có. Khách vừa đăng nhập không nên gặp lỗi vì giỏ cũ của chính mình.
 
 ### 2.4. Đơn hàng (US-05, US-06)
 

@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 
+import { AddToCartButton } from "@/features/cart";
 import { formatMoney } from "@/lib/money";
 
 import { colorsOf, defaultColor, keepSizeAcrossColors, sizesOf } from "../lib/variant-selection";
 import type { ProductDetail, ProductVariant } from "../types";
-import { AddToCartButton } from "./add-to-cart-button";
 import { ProductGallery } from "./product-gallery";
 import { VariantPicker } from "./variant-picker";
 
@@ -61,7 +61,12 @@ export function ProductPurchase({ product }: ProductPurchaseProps) {
           </p>
         )}
 
-        <AddToCartButton variant={selected} soldOut={soldOut} onMissingSize={() => setSizeMissing(true)} />
+        <AddToCartButton
+          product={product}
+          variant={selected}
+          soldOut={soldOut}
+          onMissingSize={() => setSizeMissing(true)}
+        />
 
         {product.description && <p className="whitespace-pre-line text-neutral-700">{product.description}</p>}
       </div>
