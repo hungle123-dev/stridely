@@ -4,7 +4,7 @@
 |---|---|
 | Trạng thái | Bản nháp |
 | Ngày | 2026-12-10 |
-| Liên quan | [architecture.md](architecture.md) mục 4, 6 · [ADR-0001](adr/0001-modular-monolith-hexagonal-ddd.md) · [ADR-0003](adr/0003-token-storage.md) · [glossary.md](glossary.md) · G3.07, G3.09, G0.03, G1.08, G8.01 |
+| Liên quan | [architecture.md](architecture.md) mục 4, 6 · [ADR-0001](adr/0001-modular-monolith-hexagonal-ddd.md) · [ADR-0003](adr/0003-server-side-session.md) · [glossary.md](glossary.md) · G3.07, G3.09, G0.03, G1.08, G8.01 |
 
 Tài liệu này trả lời: **mỗi loại file được viết thế nào**.
 
@@ -658,7 +658,7 @@ export type QuantityInput = z.infer<typeof quantitySchema>;
 ### 11.5. `stores/`: Zustand
 
 - Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, phiên đăng nhập (bộ nhớ), trạng thái giao diện.
-- `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-token-storage.md)).
+- `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-server-side-session.md)).
 - Đọc bằng selector (`useGuestCartStore((s) => s.lines)`) để tránh render lại thừa.
 
 ### 11.6. `lib/`: hàm thuần
@@ -686,9 +686,9 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
 
 - Mọi request đi qua `apiClient`; không gọi `fetch` thẳng ở nơi khác (ESLint `no-restricted-globals` cho `fetch` ngoài `lib/`).
 - `apiClient`:
-  - gắn `Authorization: Bearer` từ `session.store`;
-  - gặp `401` thì gọi refresh **một lần** cho mọi request đang chờ (single-flight), rồi gửi lại; refresh thất bại → xóa phiên;
-  - `credentials: 'include'` chỉ cho `/auth/*`;
+  - luôn gửi `credentials: 'include'` để trình duyệt kèm cookie session;
+  - request ghi (`POST`, `PUT`, `DELETE`) đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
+  - gặp `401` thì xóa dữ liệu `me` trong TanStack Query; không tự thử lại;
   - response lỗi → ném `ApiError` mang Problem Details đã parse.
 - Code xử lý lỗi rẽ nhánh theo `error.problem.type` (slug), **không** theo `title` hay `detail`.
 
@@ -706,7 +706,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 
 | Quy tắc | Lesson |
 |---|---|
-| Access token chỉ trong bộ nhớ; không đọc, không ghi cookie refresh bằng JavaScript | G8.02 mục 5.6, ADR-0003 |
+| Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
 | Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts` kiểm bằng Zod | G8.04 |

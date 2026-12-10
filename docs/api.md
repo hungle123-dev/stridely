@@ -27,11 +27,13 @@ Tài liệu này là **hợp đồng** giữa frontend và backend, viết trư�
 
 ### 1.1. Xác thực
 
-- `Authorization: Bearer <accessToken>` cho mọi endpoint cần đăng nhập. Access token sống 15 phút, frontend chỉ giữ trong bộ nhớ.
-- Refresh token **không** nằm trong body: backend đặt cookie `stridely_rt` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7 ngày). Chỉ `/auth/refresh` và `/auth/logout` đọc cookie này; hai endpoint đó kiểm thêm header `Origin` ([ADR-0003](adr/0003-token-storage.md)).
-- Refresh token xoay vòng mỗi lần dùng; dùng lại token cũ (sau 10 giây ân hạn) → thu hồi cả họ token, trả `401`.
+Session phía server ([ADR-0003](adr/0003-server-side-session.md)), không có token trong body hay header `Authorization`.
+
+- **Cookie session** `stridely_session` (`HttpOnly; Secure; SameSite=Lax; Path=/`) do backend đặt khi đăng ký hoặc đăng nhập. Hết hạn sau 7 ngày không dùng. Frontend gửi kèm bằng `credentials: 'include'`, không đọc được và không cần đọc.
+- **Token CSRF**: backend đặt cookie `XSRF-TOKEN` (đọc được bằng JavaScript) ở response đầu tiên. Mọi request **ghi** (`POST`, `PUT`, `DELETE`), kể cả đăng nhập, phải gửi lại giá trị đó qua header `X-XSRF-TOKEN`. Thiếu hoặc sai → `403 csrf-token-invalid`.
+- **Mặc định là từ chối**: endpoint không có trong danh sách 🌐 ở mục 2 đều cần đăng nhập. Khách gọi đường dẫn không tồn tại cũng nhận `401`, không phải `404`, để không lộ đường dẫn nào có thật.
 - Endpoint `/api/v1/admin/**` yêu cầu vai trò `ADMIN`.
-- Chưa đăng nhập → `401`; đăng nhập nhưng không đủ quyền → `403`.
+- Chưa đăng nhập → `401 unauthorized`; đăng nhập nhưng không đủ quyền → `403 forbidden`.
 
 ### 1.2. Phân trang
 
@@ -87,18 +89,20 @@ Lỗi `422 validation-error` có thêm `errors`, mỗi phần tử ứng với m
 
 | Status | Khi nào | Ví dụ |
 |---|---|---|
-| `400` | Request sai **hình dạng**: thiếu trường, sai kiểu, JSON hỏng, tham số lạ | `quantity: "abc"` |
-| `401` | Chưa đăng nhập hoặc token hết hạn | |
-| `403` | Không đủ quyền | Khách gọi API admin |
+| `400` | Request sai **hình dạng**: JSON hỏng, sai kiểu, tham số query lạ hoặc sai | `quantity: "abc"`, `?limit=500` |
+| `401` | Chưa đăng nhập hoặc session hết hạn | |
+| `403` | Không đủ quyền, hoặc thiếu token CSRF | Khách hàng gọi API admin (`forbidden`); `POST` thiếu `X-XSRF-TOKEN` (`csrf-token-invalid`) |
 | `404` | Không tìm thấy | `GET /products/khong-ton-tai` |
-| `429` | Gửi quá nhiều lần trong thời gian ngắn | Đăng nhập sai 5 lần trong 15 phút (`login-locked`) |
+| `429` | Gửi quá nhiều lần trong thời gian ngắn; header `Retry-After` cho biết bao nhiêu giây nữa thử lại | Đăng nhập sai 5 lần trong 15 phút (`login-locked`, [ADR-0004](adr/0004-login-throttling.md)) |
 | `409` | Xung đột **trạng thái** | Hết hàng, đơn đã giao không hủy được, email đã dùng |
-| `422` | Hình dạng đúng nhưng **giá trị** không hợp lệ | Mật khẩu < 8 ký tự, số lượng ≤ 0 |
+| `422` | Body JSON đúng hình dạng nhưng **giá trị** không hợp lệ, kể cả thiếu trường bắt buộc | Mật khẩu < 8 ký tự, số lượng ≤ 0 |
 | `500` | Lỗi bất ngờ phía server | Chỉ có câu chung chung + `requestId`, không có stack trace |
 
 Frontend rẽ nhánh theo `type`, không theo `detail` (câu chữ có thể đổi).
 
-Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, `forbidden`, `not-found`, `email-already-used`, `invalid-credentials`, `login-locked`, `out-of-stock`, `cart-empty`, `invalid-order-transition`, `sku-already-exists`, `idempotency-key-reused`, `internal-error` (500).
+Mã `code` trong `errors[]` của `422`: `required`, `too-short`, `too-long`, `too-small`, `too-large`, `not-allowed`, `invalid`.
+
+Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, `forbidden`, `csrf-token-invalid`, `not-found`, `email-already-used`, `invalid-credentials`, `login-locked`, `out-of-stock`, `cart-empty`, `invalid-order-transition`, `sku-already-exists`, `idempotency-key-reused`, `internal-error` (500).
 
 ### 1.4. Gửi lại an toàn (idempotency)
 
@@ -111,30 +115,36 @@ Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, 
 
 ## 2. Endpoint bản 1
 
-Ký hiệu quyền: 🌐 ai cũng gọi được · 👤 cần đăng nhập · 🔑 cần `ADMIN` · 🍪 dùng cookie refresh, không cần `Authorization`.
+Ký hiệu quyền: 🌐 ai cũng gọi được · 👤 cần đăng nhập · 🔑 cần `ADMIN`. Mọi request ghi cần thêm header `X-XSRF-TOKEN` (mục 1.1).
 
 ### 2.1. Auth và tài khoản (US-03)
 
 | Method | Path | Quyền | Mô tả | Thành công | Lỗi chính |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | 🌐 | Đăng ký | `201` + `AuthResponse` + cookie | `409 email-already-used`, `422` |
-| POST | `/auth/login` | 🌐 | Đăng nhập | `200` + `AuthResponse` + cookie | `401 invalid-credentials`, `429 login-locked` |
-| POST | `/auth/refresh` | 🍪 | Dùng cookie refresh lấy access token mới; cookie được xoay | `200` + `AuthResponse` + cookie mới | `401`, `403` (Origin lạ) |
-| POST | `/auth/logout` | 🍪 | Thu hồi họ refresh token, xóa cookie (`Max-Age=0`) | `204` | `403` (Origin lạ) |
-| GET | `/me` | 👤 | Thông tin tài khoản | `200` | |
+| POST | `/auth/register` | 🌐 | Đăng ký và đăng nhập luôn | `201` + `UserResponse` + cookie session | `409 email-already-used`, `422` |
+| POST | `/auth/login` | 🌐 | Đăng nhập; đổi session ID | `200` + `UserResponse` + cookie session | `401 invalid-credentials`, `429 login-locked` |
+| POST | `/auth/logout` | 👤 | Xóa session | `204` | |
+| GET | `/me` | 👤 | Người đang đăng nhập; frontend gọi khi tải trang để biết đã đăng nhập chưa | `200` + `UserResponse` | `401` |
 | GET | `/me/addresses` | 👤 | Danh sách địa chỉ | `200` | |
 | POST | `/me/addresses` | 👤 | Thêm địa chỉ | `201` | `422` |
 | PUT | `/me/addresses/{id}` | 👤 | Sửa địa chỉ | `200` | `404` |
 | DELETE | `/me/addresses/{id}` | 👤 | Xóa địa chỉ | `204` | `404` |
 
-`AuthResponse`:
+Request đăng ký (`/auth/login` chỉ có `email`, `password`):
 
 ```json
-{
-  "accessToken": "eyJhbGciOi...",
-  "expiresIn": 900,
-  "user": { "id": "5f0c...", "email": "an@example.com", "fullName": "Nguyễn An", "role": "CUSTOMER" }
-}
+{ "email": "An@Example.com", "password": "mat-khau-du-dai", "fullName": "Nguyễn An" }
+```
+
+- `email` được chuẩn hóa: bỏ khoảng trắng hai đầu, chữ thường. `An@Example.com` và `an@example.com` là một tài khoản.
+- `password` từ 8 đến 128 ký tự, không bắt chữ hoa, số hay ký tự đặc biệt (NIST SP 800-63B, G8.02 mục 3.5).
+- Sai mật khẩu và email không tồn tại trả **cùng** `401 invalid-credentials`, để không dò được email nào đã đăng ký qua trang đăng nhập.
+- Đăng ký với email đã dùng thì vẫn báo `409 email-already-used`, tức là trang đăng ký **có** lộ email nào đã đăng ký. Chấp nhận cho bản 1: người dùng cần biết vì sao không đăng ký được, và cách chặn triệt để (gửi email xác minh cho cả hai trường hợp) cần hệ thống gửi email, chưa có ở bản 1.
+
+`UserResponse`:
+
+```json
+{ "id": "0193b0f2-...", "email": "an@example.com", "fullName": "Nguyễn An", "role": "CUSTOMER" }
 ```
 
 ### 2.2. Catalog (US-01, US-02)

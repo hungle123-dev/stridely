@@ -21,7 +21,7 @@ class CatalogExceptionHandler {
     @ExceptionHandler(CatalogException.class)
     ProblemDetail handle(CatalogException e) {
         return switch (e) {
-            case ProductNotFoundException x ->
+            case ProductNotFoundException _ ->
                 Problems.of(HttpStatus.NOT_FOUND, "not-found", "Không tìm thấy", "Không tìm thấy sản phẩm.");
         };
     }

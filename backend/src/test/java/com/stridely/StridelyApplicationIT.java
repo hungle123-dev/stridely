@@ -66,8 +66,9 @@ class StridelyApplicationIT {
         assertThat(result).hasStatusOk().hasHeader("Access-Control-Allow-Origin", "http://localhost:3000");
     }
 
+    /** Mặc định là từ chối: người chưa đăng nhập nhận 401, kể cả với đường dẫn không có (AuthorizationMatrixIT). */
     @Test
     void unknown_path_returns_problem_details() {
-        assertThat(mvc.get().uri("/api/v1/does-not-exist")).hasStatus(404).hasContentType("application/problem+json");
+        assertThat(mvc.get().uri("/api/v1/does-not-exist")).hasStatus(401).hasContentType("application/problem+json");
     }
 }

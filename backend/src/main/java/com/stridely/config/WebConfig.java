@@ -21,7 +21,7 @@ class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(new StrictQueryParamsInterceptor()).addPathPatterns("/api/**");
     }
 
-    /** CORS chỉ cần lúc dev (hai origin). Cookie refresh cần {@code allowCredentials} (ADR-0003). */
+    /** CORS chỉ cần lúc dev (hai origin). Cookie session cần {@code allowCredentials} (ADR-0003). */
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         var origins = properties.cors().allowedOrigins();
@@ -31,8 +31,8 @@ class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 .allowedOrigins(origins.toArray(String[]::new))
                 .allowedMethods("GET", "POST", "PUT", "DELETE")
-                .allowedHeaders("Authorization", "Content-Type", "Idempotency-Key", CorrelationIdFilter.HEADER)
-                .exposedHeaders("Location", CorrelationIdFilter.HEADER)
+                .allowedHeaders("Content-Type", "X-XSRF-TOKEN", "Idempotency-Key", CorrelationIdFilter.HEADER)
+                .exposedHeaders("Location", "Retry-After", CorrelationIdFilter.HEADER)
                 .allowCredentials(true);
     }
 }

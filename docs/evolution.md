@@ -103,6 +103,7 @@ flowchart LR
 | Việc | Vì sao | Kiến thức |
 |---|---|---|
 | **Backend stateless**: không giữ trạng thái trong RAM; chạy 2 instance để chứng minh | Tắt instance nào cũng được; scale ngang | G9.01 mục 4, 10.1 |
+| Session đăng nhập đã nằm ở kho chung (PostgreSQL) từ bản 1, nên 2 instance chạy được ngay; chỉ chuyển sang Redis nếu đo thấy tra session làm PostgreSQL chậm | Không cần sticky session ([ADR-0003](adr/0003-server-side-session.md)) | G8.02 mục 4.4 |
 | Nginx `least_conn`, không retry `POST` ở load balancer | Request nặng nhẹ khác nhau; retry `POST` có thể tạo đơn trùng | G9.01 mục 5, 10.2 |
 | Giữ hàng 10 phút bằng Redis TTL; PostgreSQL vẫn là nguồn sự thật | Nhả hàng tự động khi khách bỏ đi | G4.10 mục 10 |
 | Rate limit hai lớp: Nginx theo IP, app theo `userId` (token bucket trên Redis) | Chặn bot và người bấm liên tục | G9.04 mục 10, 20 |
@@ -162,7 +163,7 @@ Mỗi dòng nên thành một ADR ngắn khi tới giai đoạn tương ứng.
 | Event sourcing | Không có yêu cầu kiểm toán từng thay đổi; phức tạp cao | Có yêu cầu nghiệp vụ dựng lại trạng thái theo thời gian |
 | Multi-region | Chỉ bán trong Việt Nam | Không dự kiến |
 | GraphQL, gRPC | Một frontend, REST đủ | Có nhiều client với nhu cầu dữ liệu rất khác nhau (G4.02) |
-| Tự xây hệ thống đăng nhập OAuth | Bản 1 dùng email + mật khẩu + JWT là đủ học | Muốn thêm "Đăng nhập bằng Google" (G8.02 mục 8–9) |
+| JWT, OAuth, identity provider riêng | Một web app, một backend: session phía server đơn giản và đúng hơn ([ADR-0003](adr/0003-server-side-session.md)) | Có mobile app, service khác gọi API, hoặc muốn "Đăng nhập bằng Google" (G8.02 mục 6.3, 8–9) |
 
 ## 4. Cách thể hiện trong portfolio
 
