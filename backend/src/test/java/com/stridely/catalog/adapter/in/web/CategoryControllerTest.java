@@ -3,7 +3,7 @@ package com.stridely.catalog.adapter.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.BDDMockito.given;
 
-import com.stridely.catalog.application.port.in.ListCategoriesQuery;
+import com.stridely.catalog.application.port.in.FindCategoriesQuery;
 import com.stridely.catalog.application.view.CategoryNodeView;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -22,11 +22,11 @@ class CategoryControllerTest {
     MockMvcTester mvc;
 
     @MockitoBean
-    ListCategoriesQuery listCategories;
+    FindCategoriesQuery findCategories;
 
     @Test
     void returns_category_tree_as_json() {
-        given(listCategories.tree())
+        given(findCategories.tree())
                 .willReturn(List.of(new CategoryNodeView(
                         "shoes", "Giày", List.of(new CategoryNodeView("running", "Giày chạy bộ", List.of())))));
 
@@ -43,7 +43,7 @@ class CategoryControllerTest {
 
     @Test
     void unexpected_error_becomes_generic_500_with_request_id() {
-        given(listCategories.tree()).willThrow(new IllegalStateException("db password is hunter2"));
+        given(findCategories.tree()).willThrow(new IllegalStateException("db password is hunter2"));
 
         var result = mvc.get()
                 .uri("/api/v1/categories")

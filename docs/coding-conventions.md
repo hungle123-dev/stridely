@@ -250,7 +250,13 @@ public record PlaceOrderCommand(UserId buyerId, AddressId addressId, Idempotency
 }
 ```
 
-### 3.3. Port out
+### 3.3. Dữ liệu vào phía đọc (`application/query/`)
+
+- Bộ lọc là `record` riêng (`ProductFilter`), sắp xếp là `enum` riêng (`ProductSort`), mỗi kiểu một file. Phân trang dùng `PageRequest` chung của `shared.application`, không nhét vào bộ lọc.
+- Trường `null` nghĩa là không lọc. Bộ lọc tự kiểm điều kiện mâu thuẫn (`minPrice > maxPrice`) như command.
+- Port in đọc nhận ba thứ tách bạch: `search(ProductFilter filter, ProductSort sort, PageRequest page)`.
+
+### 3.4. Port out
 
 - Interface, đặt tên theo **khả năng cần có**, bằng ngôn ngữ của module này: `StockReservationPort.reserve(List<CartLine>)`, không phải `CatalogPort.decreaseVariantStock(...)`.
 - Kiểu dữ liệu là của module này, không dùng DTO của module khác.
@@ -266,7 +272,7 @@ public interface OrderRepository {
 }
 ```
 
-### 3.4. Service (cài đặt use case)
+### 3.5. Service (cài đặt use case)
 
 Mỗi service theo đúng khuôn **tải → gọi domain → lưu**. Không có `if` nghiệp vụ; nếu thấy mình viết `if (order.status() == ...)`, luật đó thuộc về aggregate.
 
@@ -318,7 +324,7 @@ class PlaceOrderService implements PlaceOrderUseCase {
 }
 ```
 
-### 3.5. View
+### 3.6. View
 
 - `record` phẳng, chỉ dữ liệu, dùng kiểu đơn giản (`String`, `long`, `Instant`).
 - Phía đọc **không** dựng aggregate: `OrderViewPort` query thẳng ra view (CQRS mức nhẹ, G9.05 mục 5).

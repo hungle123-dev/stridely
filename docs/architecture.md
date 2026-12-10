@@ -158,7 +158,7 @@ backend/src/main/java/com/stridely/
 ├── shared/                             SHARED KERNEL: nhỏ, ổn định, ít thay đổi
 │   ├── domain/                         AggregateRoot, DomainEvent, DomainException, Money, Quantity
 │   ├── application/                    @UseCase, @ReadOnlyUseCase (annotation riêng), Page, PageRequest
-│   └── adapter/web/                    Problems (dựng ProblemDetail), AuthenticatedUser (người dùng đăng nhập)
+│   └── adapter/in/web/                 PageResponse, MoneyResponse, InvalidRequestException; sau: AuthenticatedUser
 ├── config/                             Security, Clock, Jackson, GlobalExceptionHandler, CorrelationIdFilter
 ├── users/                              ┐
 ├── catalog/                            │ mỗi module cùng một khuôn (mục 4.4)
@@ -213,7 +213,8 @@ orders/
 │   │       ├── OrderRepository.java     một repository cho mỗi aggregate root
 │   │       ├── OrderViewPort.java       phía đọc, trả thẳng View
 │   │       ├── StockReservationPort.java, CartPort.java, AddressPort.java
-│   ├── command/                         PlaceOrderCommand.java, CancelOrderCommand.java...
+│   ├── command/                         dữ liệu vào use case ghi: PlaceOrderCommand, CancelOrderCommand...
+│   ├── query/                           dữ liệu vào phía đọc: bộ lọc, kiểu sắp xếp (OrderFilter, OrderSort)
 │   ├── view/                            OrderView.java, OrderSummaryView.java, CartLine.java
 │   └── service/                         PlaceOrderService.java implements PlaceOrderUseCase...
 │
@@ -233,6 +234,8 @@ orders/
 **Repository đặt ở `application/port/out`, không ở `domain`:** theo G3.07 mục 3.4, interface thuộc về bên dùng nó, mà chỉ application gọi repository. Domain vì vậy **thuần tính toán**, không có cả interface I/O. Nếu sau này một domain service bắt buộc phải đọc dữ liệu, chuyển repository của **riêng aggregate đó** vào `domain` và ghi lý do.
 
 **Mỗi module dùng đúng khuôn này**, kể cả module gần như CRUD (`users`, `cart`): nhất quán quan trọng hơn tiết kiệm vài file. Cái giá được ghi trong ADR-0001.
+
+**Domain model chỉ ra đời cùng use case ghi đầu tiên cần nó.** Phía đọc không dựng aggregate (CQRS mức nhẹ, coding-conventions mục 3.6), nên một module mới chỉ có use case đọc sẽ có `domain/model/` gần như trống. Ví dụ: sau US-01, `catalog` mới có `Gender` (kiểu domain mà `ProductFilter` dùng). Aggregate tồn tại để giữ bất biến khi ghi; dựng trước khi có lệnh ghi là đoán thiết kế mà không có luật nào để test. Lộ trình của `catalog`: `StockItem` ở US-05 (không trừ quá tồn kho, NFR-01); `Product`, `ProductVariant`, `Sku`, `Category` ở US-07 (SKU không trùng, giá > 0, ẩn hay hiện sản phẩm).
 
 ### 4.5. Luật phụ thuộc
 
@@ -505,7 +508,7 @@ Kiểu API (`components['schemas']['OrderResponse']`) chỉ xuất hiện trong 
 |---|---|---|---|
 | Công khai, cần SEO | **Server Component** | `'use cache'` + `cacheLife` (Next.js 16, Cache Components), hoặc lấy lúc có request trong `<Suspense>` | Danh sách, chi tiết sản phẩm, danh mục |
 | Riêng của người dùng | **Client Component** | TanStack Query | Giỏ, đơn hàng, địa chỉ, admin |
-| Trạng thái trên URL | URL search params | `useSearchParams`, `lib/product-filters.ts` | Bộ lọc size, màu, trang |
+| Trạng thái trên URL | URL search params | `searchParams` của trang, đọc bằng `features/catalog/lib/product-search.ts`; bộ lọc là form GET | Bộ lọc size, màu, trang |
 | Giỏ của khách chưa đăng nhập | Client | Zustand `persist` → localStorage | `guest-cart.store.ts` |
 | Phiên đăng nhập | Client, **chỉ bộ nhớ** | Zustand (không persist) | `session.store.ts` |
 | Trạng thái form | Client | React Hook Form + Zod | Checkout, đăng nhập |
@@ -515,12 +518,17 @@ Ba luật:
 - Không lấy cùng một dữ liệu bằng hai cách.
 - Sau khi ghi (mutation), `invalidateQueries` theo **query key** đặt tên tập trung (`cartKeys.all`, `orderKeys.detail(code)`).
 
-Trang sản phẩm là Server Component nhưng trạng thái tồn kho **không** được cache lâu: chi tiết sản phẩm `revalidate: 60`; nút "Thêm vào giỏ" vẫn để backend quyết định (`409 out-of-stock`).
+Trạng thái tồn kho không được cache lâu; nút "Thêm vào giỏ" luôn để backend quyết định (`409 out-of-stock`).
 
 Next.js 16 bật **Cache Components**: dữ liệu mặc định lấy lúc có request, chỉ những gì gắn `'use cache'` mới được cache và dựng sẵn lúc build. Hệ quả:
 - Component lấy dữ liệu không cache phải nằm trong `<Suspense>`; phần còn lại của trang vẫn được dựng sẵn (Partial Prerender).
 - `next build` trên CI không cần backend chạy, miễn là không có hàm `'use cache'` nào gọi API lúc build.
-- Bản 0: menu danh mục lấy lúc có request. Dùng `'use cache'` cho danh mục, sản phẩm hay không sẽ chốt ở US-01, kèm đo đạc.
+- **Quyết định ở US-01: danh sách sản phẩm không cache ở Next.js.**
+  - Trang phụ thuộc `searchParams`, nên số tổ hợp bộ lọc gần như vô hạn: cache theo từng URL hầu như không trúng lại.
+  - Danh sách có cờ còn hàng; cache thì khách thấy "còn hàng" cho sản phẩm vừa hết.
+  - Backend đã đủ nhanh ở quy mô này (đo ở NFR-02).
+  - Xem lại khi NFR-02 không đạt, hoặc cho trang danh mục không lọc (URL ít, đáng cache bằng `'use cache'` + `cacheLife` ngắn).
+- Menu danh mục vẫn lấy lúc có request. Dữ liệu ít đổi nên là ứng viên đầu tiên cho `'use cache'`; chưa làm vì chưa có số đo cho thấy cần.
 
 ### 6.5. Đăng nhập trên trình duyệt ([ADR-0003](adr/0003-token-storage.md))
 

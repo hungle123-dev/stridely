@@ -174,10 +174,13 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 
 ## Các quyết định thiết kế đáng chú ý
 
-1. **ID của aggregate root và của biến thể là `uuid`; entity con nội bộ dùng `bigint` tự tăng.**
-   - `uuid` sinh được ngay trong ứng dụng (`repository.nextIdentity()`), trước khi lưu. Nhờ vậy aggregate có ID từ lúc được tạo và có thể ghi domain event mang ID ngay.
-   - ID không đoán được, nên không lộ số lượng bản ghi.
-   - `product_variants.id` cũng là `uuid` vì module khác (`cart`, `orders`) tham chiếu tới nó qua `VariantId`.
+1. **ID của aggregate root và của biến thể là UUID v7; entity con nội bộ dùng `bigint` tự tăng.**
+   - **Ai sinh:** tầng application, trước khi lưu, qua `repository.nextIdentity()`. Nhờ vậy aggregate có ID ngay từ lúc được tạo và ghi được domain event mang ID. Port là của application; cách sinh (thuật toán v7) nằm ở adapter persistence, dùng một bộ sinh v7 trong `shared` vì JDK chưa có sẵn. Bộ sinh này viết khi có use case ghi đầu tiên (US-03), không viết trước.
+   - **Vì sao v7, không phải v4:** v4 hoàn toàn ngẫu nhiên, nên mỗi lần insert rơi vào một chỗ bất kỳ trong B-tree của khóa chính. Hệ quả là page split liên tục, index phình (các page chỉ đầy một nửa), và page cần ghi hiếm khi còn trong bộ nhớ đệm. v7 có 48 bit đầu là thời gian (mili giây), nên ID mới luôn nằm cuối index giống `bigint` tự tăng.
+   - **Vẫn giữ ưu điểm của UUID:** sinh được ở ứng dụng mà không cần hỏi database, và không lộ số lượng bản ghi như ID tăng dần.
+   - **Giá phải trả:** v7 lộ thời điểm tạo, chính xác tới mili giây. Chấp nhận được, vì ID công khai của sản phẩm là `slug` và của đơn hàng là `code`; chỉ `variantId` xuất hiện trong API, và thời điểm tạo biến thể không phải thông tin nhạy cảm.
+   - **`DEFAULT uuidv7()`** (có sẵn từ PostgreSQL 18) đặt trên các cột ID. Nó chỉ dành cho SQL viết tay (dữ liệu mẫu, script vận hành) để cũng ra v7; ứng dụng luôn tự truyền ID.
+   - `product_variants.id` cũng là UUID vì module khác (`cart`, `orders`) tham chiếu tới nó qua `VariantId`.
    - Entity con chỉ được truy cập qua root, nên ID nội bộ tự tăng là đủ.
 
 2. **Không có khóa ngoại giữa các module.** `cart_items.variant_id`, `orders.user_id`, `order_items.variant_id` chỉ lưu ID.
@@ -207,6 +210,14 @@ Chỉ module sở hữu mới được đọc ghi bảng của mình. Module kh�
 9. **`order_status_history`** là entity con `OrderStatusChange` của aggregate `Order` (US-08).
 
 10. **`refresh_tokens` lưu hash, theo họ** ([ADR-0003](adr/0003-token-storage.md), G8.02 mục 7). Dùng lại token đã dùng → thu hồi mọi dòng cùng `family_id`. Dòng hết hạn được dọn định kỳ.
+
+11. **Cây danh mục lưu bằng `parent_id` (adjacency list); lấy cả cây con bằng CTE đệ quy (`WITH RECURSIVE`).** US-01 cần "lọc theo `running` gồm cả danh mục con".
+    - Đã cân nhắc **materialized path** (cột `path` như `/shoes/running/`, hoặc kiểu `ltree`): lấy cây con chỉ bằng `path LIKE '/shoes/%'`, breadcrumb rẻ. Loại cho bản 1 vì:
+      - Không nhanh hơn ở đây. Phần đệ quy chỉ chạy trên `categories` (khoảng 10–30 dòng, sâu 2 tầng). Phần tốn thời gian là lọc `products`, và cách nào cũng dẫn về cùng điều kiện `category_id IN (...)` dùng index `(category_id, status)`.
+      - Tốn khi ghi. Đổi slug hay chuyển danh mục sang cha khác thì phải sửa `path` của cả cây con trong cùng transaction.
+      - Hai nguồn sự thật. `path` và `parent_id` cùng mô tả cây và có thể lệch nhau. Đây là phi chuẩn hóa chưa có số đo nào đòi hỏi (G0.17).
+    - Cũng đã cân nhắc tính danh sách id con trong ứng dụng (cây đã được tải cho menu) rồi truyền `category_id = ANY(:ids)`. Loại vì luật "danh mục gồm cả con" sẽ nằm rải ở hai nơi.
+    - **Xem lại khi:** bảng danh mục lên hàng nghìn dòng, cây sâu hơn 3–4 tầng, cần breadcrumb hay đếm theo cây con ở nhiều nơi, hoặc `EXPLAIN ANALYZE` (NFR-02) cho thấy CTE chiếm phần đáng kể thời gian truy vấn. Khi đổi, path nên làm bằng `id` (không bằng slug) và dùng `ltree`.
 
 ## Index dự kiến
 

@@ -151,12 +151,29 @@ Tham số của `GET /products`:
 |---|---|---|
 | `category` | `running` | slug danh mục, gồm cả danh mục con |
 | `gender` | `MEN` | |
-| `size` | `42` | cỡ giày; chỉ trả sản phẩm còn ít nhất một biến thể size này còn hàng |
-| `color` | `black` | |
-| `minPrice`, `maxPrice` | `1000000` | VND |
+| `size` | `42` | chỉ trả sản phẩm còn ít nhất một biến thể size này **còn hàng** |
+| `color` | `black` | như `size`; có cả `size` và `color` thì phải là **cùng một** biến thể còn hàng |
+| `minPrice`, `maxPrice` | `1000000` | VND, so với `priceFrom`; `minPrice > maxPrice` → `400` |
 | `q` | `runner` | tìm theo tên |
 | `sort` | `newest`, `price_asc`, `price_desc` | chỉ nhận giá trị trong danh sách này |
 | `page`, `limit` | `0`, `20` | |
+
+- Danh mục không tồn tại → trang rỗng, không phải `404` (bộ lọc không khớp gì).
+- Sản phẩm hết hàng vẫn hiện trong danh sách (khi không lọc size, màu), kèm `inStock: false`.
+- Tham số sai → `400 invalid-input`, `errors` chỉ rõ tham số: `{ "field": "limit", "code": "too-large", ... }`. Các `code`: `too-large`, `too-small`, `too-long`, `not-allowed`, `invalid-format`, `unknown-parameter`, `less-than-min-price`.
+
+Response rút gọn của `GET /products?category=running&size=42&sort=price_asc`:
+
+```json
+{
+  "items": [
+    { "slug": "pace-one", "name": "Pace One", "gender": "UNISEX",
+      "category": { "slug": "running", "name": "Giày chạy bộ" },
+      "priceFrom": { "amount": "1290000", "currency": "VND" }, "inStock": true }
+  ],
+  "page": 0, "limit": 20, "totalItems": 6, "totalPages": 1
+}
+```
 
 Response rút gọn của `GET /products/air-runner`:
 
