@@ -197,6 +197,10 @@ Response rút gọn của `GET /products/air-runner`:
 
 Khách chỉ thấy `inStock` (còn hay hết), không thấy số tồn kho chính xác: đây là thông tin kinh doanh.
 
+- Chỉ sản phẩm `ACTIVE` có ít nhất một biến thể mới xem được, cùng luật với danh sách. Sản phẩm ẩn, đang soạn, không có biến thể hoặc không tồn tại đều trả `404 not-found`, để không lộ là sản phẩm ẩn có tồn tại.
+- `images[].color` là `null` khi ảnh dùng chung cho mọi màu.
+- Thứ tự `variants` chỉ ổn định, không có nghĩa: giao diện tự sắp size theo thang (39 < 40, S < M < L).
+
 ### 2.3. Giỏ hàng (US-04)
 
 | Method | Path | Quyền | Mô tả | Lỗi chính |
