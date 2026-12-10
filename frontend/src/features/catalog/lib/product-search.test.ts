@@ -38,6 +38,37 @@ describe("parseProductSearch", () => {
     });
   });
 
+  // Backend trả 400 cho các giá trị này; giữ lại thì trang chỉ còn thông báo lỗi, bấm thử lại cũng không hết
+  it("ignores values the backend would reject", () => {
+    expect(
+      parseProductSearch({
+        category: "Giày chạy",
+        color: "Black",
+        size: "x".repeat(11),
+        q: "a".repeat(101),
+        minPrice: "1e30",
+        page: "99999999999",
+      }),
+    ).toEqual({ sort: "newest", page: 0 });
+  });
+
+  it("keeps values at the backend limits", () => {
+    expect(
+      parseProductSearch({
+        category: "trail-running-2",
+        color: "light-blue",
+        size: "x".repeat(10),
+        page: "2147483647",
+      }),
+    ).toEqual({
+      category: "trail-running-2",
+      color: "light-blue",
+      size: "x".repeat(10),
+      sort: "newest",
+      page: 2_147_483_647,
+    });
+  });
+
   it("treats empty price boxes from the filter form as no price filter", () => {
     expect(parseProductSearch({ minPrice: "", maxPrice: "" })).toEqual({ sort: "newest", page: 0 });
   });
