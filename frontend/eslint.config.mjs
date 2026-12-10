@@ -68,6 +68,24 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    // Nút, ô chọn và khung trang dùng component chung, để cả site cùng một kiểu (coding-conventions mục 11.3)
+    files: ["src/**/*.tsx"],
+    ignores: ["src/components/ui/**", "src/components/layout/**", "src/**/*.test.tsx"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        ...[
+          ["button", "Button"],
+          ["select", "Select"],
+          ["main", "Page"],
+        ].map(([element, component]) => ({
+          selector: `JSXOpeningElement[name.name='${element}']`,
+          message: `Dùng <${component}> trong components/ thay cho <${element}>.`,
+        })),
+      ],
+    },
+  },
+  {
     // Mọi request đi qua client trong lib/ để có chung CSRF, cookie và ApiError (coding-conventions mục 13)
     files: ["src/**/*.{ts,tsx}"],
     ignores: ["src/lib/**", "src/**/*.test.{ts,tsx}", "src/test/**"],

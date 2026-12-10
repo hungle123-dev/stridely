@@ -4,37 +4,29 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 
-import { FormError } from "@/components/form-error";
-import { SubmitButton } from "@/components/submit-button";
-import { TextField } from "@/components/text-field";
+import { Button } from "@/components/ui/button";
+import { FormError } from "@/components/ui/form-error";
+import { TextField } from "@/components/ui/text-field";
 import { applyProblemToForm } from "@/lib/apply-problem-to-form";
 
 import { useRegister } from "../api/register";
-import { nextPathFromUrl } from "../lib/next-path-from-url";
-import {
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-  registerSchema,
-  type RegisterInput,
-} from "../schemas/register.schema";
+import { nextPathFromUrl } from "../lib/next-path";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "../schemas/credentials.schema";
+import { registerSchema, type RegisterInput } from "../schemas/register.schema";
 
 export function RegisterForm() {
   const router = useRouter();
-  const registerUser = useRegister();
-  const {
-    register,
-    handleSubmit,
-    setError,
-    formState: { errors },
-  } = useForm<RegisterInput>({
+  const register = useRegister();
+  const form = useForm<RegisterInput>({
     resolver: zodResolver(registerSchema),
     defaultValues: { fullName: "", email: "", password: "" },
   });
+  const { errors } = form.formState;
 
-  const onSubmit = handleSubmit((values) =>
-    registerUser.mutate(values, {
+  const onSubmit = form.handleSubmit((values) =>
+    register.mutate(values, {
       onSuccess: () => router.replace(nextPathFromUrl()),
-      onError: (error) => applyProblemToForm(error, setError),
+      onError: (error) => applyProblemToForm(error, form.setError),
     }),
   );
 
@@ -45,14 +37,14 @@ export function RegisterForm() {
         label="Họ tên"
         autoComplete="name"
         error={errors.fullName?.message}
-        {...register("fullName")}
+        {...form.register("fullName")}
       />
       <TextField
         label="Email"
         type="email"
         autoComplete="email"
         error={errors.email?.message}
-        {...register("email")}
+        {...form.register("email")}
       />
       <TextField
         label="Mật khẩu"
@@ -60,11 +52,11 @@ export function RegisterForm() {
         autoComplete="new-password"
         hint={`Từ ${PASSWORD_MIN_LENGTH} đến ${PASSWORD_MAX_LENGTH} ký tự.`}
         error={errors.password?.message}
-        {...register("password")}
+        {...form.register("password")}
       />
-      <SubmitButton pending={registerUser.isPending} pendingLabel="Đang tạo tài khoản...">
-        Tạo tài khoản
-      </SubmitButton>
+      <Button type="submit" disabled={register.isPending}>
+        {register.isPending ? "Đang tạo tài khoản..." : "Tạo tài khoản"}
+      </Button>
     </form>
   );
 }

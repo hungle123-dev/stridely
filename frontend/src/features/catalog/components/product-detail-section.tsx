@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
-import { SectionErrorBoundary } from "@/components/section-error-boundary";
+import { Loading } from "@/components/ui/loading";
+import { SectionErrorBoundary } from "@/components/ui/section-error-boundary";
 
 import { getProduct } from "../api/get-product";
 import { ProductPurchase } from "./product-purchase";
 
-type ProductDetailProps = {
+type ProductDetailSectionProps = {
   params: Promise<{ slug: string }>;
 };
 
@@ -17,17 +18,17 @@ type ProductDetailProps = {
  * Không tìm thấy thì `notFound()`. Vì phần khung trang đã gửi trước (Cache Components), HTTP status vẫn là 200; Next.js
  * thêm `<meta name="robots" content="noindex">` nên công cụ tìm kiếm không lập chỉ mục trang đó.
  */
-export function ProductDetail({ params }: ProductDetailProps) {
+export function ProductDetailSection({ params }: ProductDetailSectionProps) {
   return (
     <SectionErrorBoundary message="Không tải được sản phẩm.">
-      <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải sản phẩm...</p>}>
+      <Suspense fallback={<Loading label="Đang tải sản phẩm..." />}>
         <ProductDetailContent params={params} />
       </Suspense>
     </SectionErrorBoundary>
   );
 }
 
-async function ProductDetailContent({ params }: ProductDetailProps) {
+async function ProductDetailContent({ params }: ProductDetailSectionProps) {
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) {
@@ -41,7 +42,10 @@ async function ProductDetailContent({ params }: ProductDetailProps) {
           Sản phẩm
         </Link>
         {" / "}
-        <Link href={`/products?category=${product.categorySlug}`} className="hover:underline">
+        <Link
+          href={`/products?category=${encodeURIComponent(product.categorySlug)}`}
+          className="hover:underline"
+        >
           {product.categoryName}
         </Link>
       </nav>

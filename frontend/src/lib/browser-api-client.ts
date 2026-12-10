@@ -8,7 +8,7 @@ type Method = "GET" | "POST";
 
 /**
  * Gọi API từ trình duyệt (đường ②, architecture.md mục 2): dữ liệu riêng của người dùng, đi kèm cookie session
- * (ADR-0003). Bản phía server là `api-client.ts`.
+ * (ADR-0003). Bản phía server là `server-api-client.ts`.
  *
  * - `credentials: "include"`: lúc dev web và API khác cổng, phải bật thì trình duyệt mới gửi cookie.
  * - Request ghi gửi lại cookie `XSRF-TOKEN` qua header `X-XSRF-TOKEN` (double-submit, G8.02 mục 4.2). Trang khác không

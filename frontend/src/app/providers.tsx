@@ -5,11 +5,15 @@ import { useState, type ReactNode } from "react";
 
 import { makeQueryClient } from "@/lib/query-client";
 
+type ProvidersProps = {
+  children: ReactNode;
+};
+
 /**
- * Mỗi lần mount tạo một QueryClient riêng (không dùng biến toàn cục): trên server, biến toàn cục bị dùng chung giữa
- * các request, dữ liệu của người này có thể lọt sang người khác.
+ * Tạo QueryClient trong component, không dùng biến toàn cục: trên server, biến toàn cục dùng chung giữa các request
+ * nên dữ liệu của người này có thể lọt sang người khác.
  */
-export function Providers({ children }: { children: ReactNode }) {
+export function Providers({ children }: ProvidersProps) {
   const [queryClient] = useState(makeQueryClient);
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

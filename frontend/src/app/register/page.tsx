@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { Page } from "@/components/layout/page";
 import { RegisterForm } from "@/features/auth";
 
 export const metadata: Metadata = {
@@ -9,8 +10,7 @@ export const metadata: Metadata = {
 
 export default function RegisterPage() {
   return (
-    <main className="mx-auto w-full max-w-sm flex-1 px-6 py-16">
-      <h1 className="mb-8 text-3xl font-bold tracking-tight">Tạo tài khoản</h1>
+    <Page title="Tạo tài khoản" width="narrow">
       <RegisterForm />
       <p className="mt-6 text-sm text-neutral-600">
         Đã có tài khoản?{" "}
@@ -18,6 +18,6 @@ export default function RegisterPage() {
           Đăng nhập
         </Link>
       </p>
-    </main>
+    </Page>
   );
 }

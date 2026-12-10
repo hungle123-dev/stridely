@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 type SiteHeaderProps = {
-  /** Truyền từ `app/layout.tsx`: `components/` không được import feature (architecture.md mục 6.3). */
+  /** Truyền từ `app/layout.tsx` vì `components/` không được import feature (architecture.md mục 6.3). */
   userMenu: ReactNode;
 };
 

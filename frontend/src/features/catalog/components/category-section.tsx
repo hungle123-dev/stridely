@@ -1,13 +1,14 @@
 import { Suspense } from "react";
 
-import { SectionErrorBoundary } from "@/components/section-error-boundary";
+import { Loading } from "@/components/ui/loading";
+import { SectionErrorBoundary } from "@/components/ui/section-error-boundary";
 
 import { CategoryMenu } from "./category-menu";
 
 export function CategorySection() {
   return (
     <SectionErrorBoundary message="Không tải được danh mục.">
-      <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải danh mục...</p>}>
+      <Suspense fallback={<Loading label="Đang tải danh mục..." />}>
         <CategoryMenu />
       </Suspense>
     </SectionErrorBoundary>

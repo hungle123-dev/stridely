@@ -1,9 +1,8 @@
 import { z } from "zod";
 
-import { emailSchema } from "./email.schema";
-import { PASSWORD_MAX_LENGTH } from "./register.schema";
+import { emailSchema, PASSWORD_MAX_LENGTH } from "./credentials.schema";
 
-/** Đăng nhập không kiểm độ dài tối thiểu: báo "mật khẩu ngắn" chỉ giúp kẻ dò mật khẩu, không giúp người dùng. */
+/** Không kiểm độ dài tối thiểu: báo "mật khẩu quá ngắn" lúc đăng nhập chỉ giúp kẻ dò mật khẩu. */
 export const logInSchema = z.object({
   email: emailSchema,
   password: z

@@ -29,7 +29,6 @@ export class ApiError extends Error {
     return this.problem.type.slice(this.problem.type.lastIndexOf("/") + 1);
   }
 
-  /** `error.is("out-of-stock")` */
   is(type: string): boolean {
     return this.slug === type;
   }

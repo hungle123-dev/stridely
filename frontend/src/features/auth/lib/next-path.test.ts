@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { safeNextPath } from "./safe-next-path";
+import { safeNextPath } from "./next-path";
 
 describe("safeNextPath", () => {
   it("giữ đường dẫn trong site, kể cả query", () => {

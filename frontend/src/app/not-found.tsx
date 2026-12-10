@@ -1,12 +1,13 @@
 import Link from "next/link";
 
+import { Page } from "@/components/layout/page";
+
 export default function NotFound() {
   return (
-    <main className="mx-auto max-w-xl flex-1 px-6 py-16">
-      <h1 className="text-2xl font-semibold">Không tìm thấy trang</h1>
-      <Link href="/" className="mt-6 inline-block underline">
+    <Page title="Không tìm thấy trang" width="medium">
+      <Link href="/" className="underline">
         Về trang chủ
       </Link>
-    </main>
+    </Page>
   );
 }

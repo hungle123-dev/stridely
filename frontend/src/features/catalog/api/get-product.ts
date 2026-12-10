@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import { apiClient } from "@/lib/api-client";
+import { serverApiClient } from "@/lib/server-api-client";
 import { ApiError } from "@/lib/api-error";
 import type { components } from "@/types/api";
 
@@ -18,7 +18,7 @@ type ProductDetailResponse = components["schemas"]["ProductDetailResponse"];
  */
 export const getProduct = cache(async (slug: string): Promise<ProductDetail | null> => {
   try {
-    const response = await apiClient.get<ProductDetailResponse>(
+    const response = await serverApiClient.get<ProductDetailResponse>(
       `/api/v1/products/${encodeURIComponent(slug)}`,
     );
     return toProductDetail(response);
