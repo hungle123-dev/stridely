@@ -1,0 +1,43 @@
+name: frontend-ci
+
+on:
+  push:
+    branches: [main]
+  # Không lọc theo đường dẫn: check này là bắt buộc trong ruleset, PR nào cũng phải có kết quả
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      - name: Format
+        run: npm run format:check
+      - name: Lint (gồm luật phụ thuộc giữa feature)
+        run: npm run lint
+      - name: Typecheck (gồm kiểu sinh từ OpenAPI)
+        run: npm run typecheck
+      - name: Test
+        run: npm test
+      # Không cần backend: dữ liệu lấy lúc có request, không lúc build (architecture.md mục 6.4)
+      - name: Build
+        run: npm run build
