@@ -5,6 +5,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [SemVer](https
 ## [Unreleased]
 
 ### Added
+- US-04 (backend): giỏ hàng `GET /api/v1/cart`, `PUT` và `DELETE /api/v1/cart/items/{variantId}`, `POST /api/v1/cart/merge`; mọi endpoint trả cả giỏ kèm tạm tính. `PUT` đặt số lượng tuyệt đối 1–10; vượt tồn kho trả `409 out-of-stock` và giữ số lượng cũ; dòng thứ 21 trả `409 cart-full`. Gộp giỏ tạm cộng dồn số lượng, cắt về giới hạn và tồn kho, không báo lỗi. Ghi giỏ khóa dòng bằng `SELECT ... FOR UPDATE` để hai tab không ghi đè nhau (erd.md quyết định 6). Cart hỏi giá, tồn kho qua `CatalogApi`, API công khai đầu tiên giữa hai module.
+- US-04 (frontend): nút "Thêm vào giỏ" chạy thật; trang `/cart` đổi số lượng, xóa dòng, hiện tạm tính và dòng không đủ hàng; header có link "Giỏ hàng (n)". Khách chưa đăng nhập dùng giỏ tạm ở `localStorage`; đăng nhập xong giỏ tạm được gộp vào giỏ tài khoản.
 - US-03 (frontend): trang `/login`, `/register`; header hiện "Xin chào, <tên>" và nút đăng xuất, hoặc link đăng nhập kèm `?next=` để quay lại trang đang xem. Lỗi hiện đúng chỗ: sai mật khẩu báo chung, bị khóa báo số phút từ `Retry-After`, email đã dùng, `422` dưới đúng ô. `?next=` chỉ nhận đường dẫn trong site (chặn open redirect).
 - Frontend gọi API từ trình duyệt qua `lib/browser-api-client.ts`: cùng origin nên tự gửi cookie session, header `X-XSRF-TOKEN`, tự gửi lại một lần khi token CSRF đổi. ESLint cấm `fetch` ngoài `lib/`.
 - Lúc dev, Nginx (Docker Compose, cổng 8000) gộp web và API về một origin: `/api/` tới Spring Boot, còn lại tới Next.js. Bỏ CORS ở backend và `NEXT_PUBLIC_API_URL` ở frontend. Backend đọc IP người dùng từ `X-Forwarded-For` do Nginx ghi đè, chỉ khi kết nối đến từ proxy nội bộ (ADR-0005).
@@ -19,6 +21,9 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [SemVer](https
 - Bộ tài liệu nền: PRD, ERD, kiến trúc, ADR-0001..0003, API, chiến lược test, coding conventions, glossary.
 - Walking skeleton: monorepo, Docker Compose (PostgreSQL 18), backend Spring Boot 4 (modular monolith, hexagonal) với Flyway, health check, `GET /api/v1/categories`; frontend Next.js 16 hiển thị cây danh mục.
 - Test kiến trúc (Spring Modulith, ArchUnit, eslint-plugin-boundaries), integration test với Testcontainers, CI GitHub Actions.
+
+### Changed
+- Frontend bỏ Zustand khỏi stack dự kiến: giỏ tạm dùng `useSyncExternalStore` của React (ghi chú trong ADR-0002).
 
 ### Fixed
 - Trang `/products`: giá trị bộ lọc trên URL mà backend từ chối (ví dụ `?color=Black`, `?page=99999999999`) giờ bị bỏ qua, thay vì làm trang chỉ còn thông báo lỗi.

@@ -10,6 +10,8 @@ const MESSAGES: Record<string, (error: ApiError) => string> = {
   "invalid-credentials": () => "Email hoặc mật khẩu không đúng.",
   "login-locked": (error) => `Bạn đã nhập sai quá nhiều lần. Thử lại sau ${minutesUntilRetry(error)} phút.`,
   "email-already-used": () => "Email này đã có tài khoản. Hãy đăng nhập.",
+  "out-of-stock": () => "Không đủ hàng cho số lượng này.",
+  "cart-full": () => "Giỏ hàng đã đầy. Hãy bớt sản phẩm khác trước.",
 };
 
 export function problemMessage(error: unknown): string {

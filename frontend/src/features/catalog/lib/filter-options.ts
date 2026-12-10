@@ -1,5 +1,6 @@
+import { COLORS } from "@/lib/colors";
+
 import type { ProductSort } from "../types";
-import { COLORS } from "./colors";
 
 export type Option<T extends string = string> = {
   value: T;

@@ -1,6 +1,7 @@
 "use client";
 
-import { colorLabel, colorSwatch } from "../lib/colors";
+import { colorLabel, colorSwatch } from "@/lib/colors";
+
 import type { ProductVariant } from "../types";
 
 type VariantPickerProps = {

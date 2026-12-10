@@ -3,6 +3,7 @@ import { Be_Vietnam_Pro } from "next/font/google";
 
 import { SiteHeader } from "@/components/layout/site-header";
 import { UserMenu } from "@/features/auth";
+import { CartLink } from "@/features/cart";
 
 import "./globals.css";
 import { Providers } from "./providers";
@@ -23,7 +24,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="vi" className={`${beVietnamPro.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
         <Providers>
-          <SiteHeader userMenu={<UserMenu />} />
+          <SiteHeader cartLink={<CartLink />} userMenu={<UserMenu />} />
           {children}
         </Providers>
       </body>

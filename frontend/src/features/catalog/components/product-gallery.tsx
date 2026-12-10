@@ -1,6 +1,7 @@
 import Image from "next/image";
 
-import { colorLabel, colorSwatch } from "../lib/colors";
+import { colorLabel, colorSwatch } from "@/lib/colors";
+
 import type { ProductImage } from "../types";
 
 type ProductGalleryProps = {

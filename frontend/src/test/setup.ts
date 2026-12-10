@@ -10,6 +10,8 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 
 afterEach(() => {
   cleanup();
+  // Giỏ tạm của khách lưu ở localStorage (features/cart): không để lọt sang test sau
+  localStorage.clear();
   server.resetHandlers();
 });
 

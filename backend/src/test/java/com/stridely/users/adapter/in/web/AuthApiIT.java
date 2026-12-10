@@ -2,6 +2,7 @@ package com.stridely.users.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.stridely.BrowserSession;
 import com.stridely.TestcontainersConfiguration;
 import java.util.List;
 import java.util.UUID;

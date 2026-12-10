@@ -56,12 +56,14 @@
 | Kiến trúc module | Spring Modulith (bản tương thích Spring Boot 4), xem ADR-0001 |
 | Test backend | JUnit 5, AssertJ, Mockito (chỉ ở web slice), Testcontainers, ArchUnit, Spring Modulith Test |
 | Test frontend | Vitest, Testing Library, MSW, Playwright; `eslint-plugin-boundaries` cho luật phụ thuộc |
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, Zustand, React Hook Form + Zod |
+| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, ~~Zustand~~, React Hook Form + Zod |
 | Kiểu dữ liệu API ở frontend | Sinh từ OpenAPI bằng `openapi-typescript` |
 | Database | PostgreSQL 18 (bản major mới nhất; Testcontainers dùng cùng major) |
 | Chạy local | Docker Compose (`compose.yaml`) cho PostgreSQL; backend và frontend chạy trực tiếp để hot reload |
 | CI | GitHub Actions |
 | Repo | Monorepo |
+
+*(US-04: bỏ Zustand. Store duy nhất là giỏ tạm của khách; `localStorage` + `useSyncExternalStore` của React đủ dùng, React lo luôn việc server render ra giỏ rỗng rồi trình duyệt mới đọc `localStorage`. Thêm thư viện khi có store thứ hai cần đến nó.)*
 
 Các lựa chọn để sau (sẽ có ADR riêng khi tới lúc): Redis (bản 2), nơi lưu ảnh (US-07), nơi deploy (bản 3), cách lưu token ([ADR-0003](0003-server-side-session.md)).
 

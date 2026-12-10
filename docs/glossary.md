@@ -46,7 +46,11 @@ Mỗi thuật ngữ có **một** tên tiếng Anh dùng trong code. Một từ 
 |---|---|---|---|
 | `Cart` | Giỏ hàng | Giỏ của một người dùng đã đăng nhập; mỗi người một giỏ | Aggregate root |
 | `CartItem` | Dòng giỏ | Một biến thể và số lượng (1–10); tối đa 20 dòng | Entity con của `Cart` |
-| `merge` | Gộp giỏ | Đưa giỏ tạm (lưu ở trình duyệt khi chưa đăng nhập) vào giỏ tài khoản | Hành vi của `Cart` |
+| `merge` | Gộp giỏ | Đưa giỏ tạm (lưu ở trình duyệt khi chưa đăng nhập) vào giỏ tài khoản; không báo lỗi, dòng nào không gộp được thì bỏ qua | Hành vi của `Cart` |
+| `CustomerId` | Chủ giỏ | ID người dùng nhìn từ `cart`; cùng giá trị với `UserId` nhưng không dùng class của `users` | Value object |
+| `VariantId` | Biến thể | ID biến thể của `catalog` mà dòng giỏ trỏ tới | Value object |
+| `GuestCartItem` | Dòng giỏ tạm | Dòng giỏ của khách chưa đăng nhập, lưu ở `localStorage` (frontend) | Kiểu frontend |
+| `cart-full` | Giỏ đầy | Lỗi khi thêm dòng thứ 21 | `problem.type` |
 
 Trong `cart`, giỏ **không trừ kho**. Thêm vào giỏ không có nghĩa là giữ hàng.
 

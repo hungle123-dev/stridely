@@ -38,7 +38,7 @@ Không thể test hết, nên ưu tiên theo **khả năng xảy ra × mức ả
 | **Integration (IT)** | `@SpringBootTest` + Testcontainers | Luồng đầu-cuối qua HTTP: đặt hàng, đồng thời, idempotency | `./mvnw verify` | Ít, chỉ luồng quan trọng |
 | **Kiến trúc** | Spring Modulith (`ModularityTests`), ArchUnit `onionArchitecture` (`HexagonalArchitectureTests`) | Ranh giới module; domain thuần; hướng phụ thuộc hexagonal (ADR-0001) | `./mvnw test` | Hai file |
 | **Module** | `@ApplicationModuleTest` (Spring Modulith) | Khởi động riêng một module (ví dụ chỉ `catalog`) để test nhanh hơn `@SpringBootTest` toàn app | `./mvnw verify` | Vài test mỗi module |
-| **Frontend: hàm thuần** | Vitest | `merge-guest-cart`, `product-filters`, `format`, schema Zod | `npm test` | Nhiều |
+| **Frontend: hàm thuần** | Vitest | `variant-selection`, `product-search`, `money`, schema Zod, `guest-cart.store` | `npm test` | Nhiều |
 | **Frontend: component** | Vitest + Testing Library + **MSW** (mock API ở tầng mạng) | Chọn size, thêm vào giỏ, lỗi `409`/`422` hiện đúng chỗ, `RequireAuth` chuyển hướng | `npm test` | Vừa phải |
 | **Frontend: kiến trúc, hợp đồng** | `eslint-plugin-boundaries`; `gen:api` + `tsc --noEmit` | Luật phụ thuộc giữa feature; kiểu khớp OpenAPI | `npm run lint`, `npm run typecheck` | Cấu hình, không viết tay |
 | **E2E** | Playwright | 3–5 hành trình chính: xem → giỏ → đặt hàng; admin đổi trạng thái | Trên CI, trước khi merge | Rất ít |
