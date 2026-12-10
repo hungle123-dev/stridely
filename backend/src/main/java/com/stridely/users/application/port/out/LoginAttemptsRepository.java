@@ -4,7 +4,7 @@ import com.stridely.users.domain.model.Email;
 import com.stridely.users.domain.model.LoginAttempts;
 import java.time.Instant;
 
-public interface LoginAttemptRepository {
+public interface LoginAttemptsRepository {
 
     /**
      * Lấy và khóa dòng của cặp (email, IP) tới hết transaction, tạo mới nếu chưa có. Các lần đăng nhập song song của

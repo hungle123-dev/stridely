@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.stridely.TestcontainersConfiguration;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -30,6 +31,7 @@ class AuthApiIT {
     MockMvcTester mvc;
 
     @Test
+    @DisplayName("US-03: đăng ký xong là đăng nhập luôn")
     void register_logs_in_and_me_returns_the_user() {
         var browser = new BrowserSession(mvc);
         var email = uniqueEmail();
@@ -49,6 +51,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("cookie session có HttpOnly, SameSite=Lax, Secure")
     void session_cookie_is_http_only_and_same_site_lax() {
         var browser = new BrowserSession(mvc);
 
@@ -62,6 +65,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("đăng nhập đổi session ID (chống session fixation)")
     void login_changes_the_session_id() {
         var email = uniqueEmail();
         new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(email, PASSWORD));
@@ -80,6 +84,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("US-03: đăng nhập bằng email khác hoa thường vẫn được")
     void login_with_email_in_another_case_works() {
         var email = uniqueEmail();
         new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(email, PASSWORD));
@@ -90,6 +95,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("US-03: đăng xuất thì phiên hết hiệu lực ngay")
     void logout_ends_the_session() {
         var browser = new BrowserSession(mvc);
         browser.post("/api/v1/auth/register", registerJson(uniqueEmail(), PASSWORD));
@@ -104,6 +110,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("US-03: email đã tồn tại thì 409, không tạo tài khoản mới")
     void duplicate_email_is_409() {
         var email = uniqueEmail();
         new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(email, PASSWORD));
@@ -119,6 +126,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("sai mật khẩu và email không tồn tại trả cùng một lỗi 401")
     void wrong_password_and_unknown_email_give_the_same_401() {
         var email = uniqueEmail();
         new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(email, PASSWORD));
@@ -137,6 +145,7 @@ class AuthApiIT {
 
     /** Bộ đếm phải nằm lại trong database dù request trả lỗi: nếu bị rollback thì không bao giờ khóa được. */
     @Test
+    @DisplayName("US-03: sai 5 lần thì 429 kèm Retry-After, mật khẩu đúng cũng bị chặn")
     void fifth_wrong_password_locks_with_retry_after_and_blocks_the_right_password() {
         var email = uniqueEmail();
         new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(email, PASSWORD));
@@ -156,6 +165,7 @@ class AuthApiIT {
 
     /** Lần tải trang đầu, frontend gọi {@code /me} khi chưa đăng nhập: phải nhận được token CSRF ngay để đăng nhập. */
     @Test
+    @DisplayName("khách gọi /me nhận 401 nhưng vẫn có token CSRF để đăng nhập")
     void anonymous_me_is_401_and_still_hands_out_the_csrf_cookie() {
         var browser = new BrowserSession(mvc);
 
@@ -166,6 +176,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("POST không có token CSRF thì 403")
     void post_without_csrf_token_is_403() {
         var browser = new BrowserSession(mvc);
         browser.get("/api/v1/categories");
@@ -181,6 +192,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("US-03: body sai thì 422 với lỗi của từng trường")
     void invalid_body_is_422_with_one_entry_per_field() {
         var result = new BrowserSession(mvc)
                 .post(
@@ -196,6 +208,7 @@ class AuthApiIT {
     }
 
     @Test
+    @DisplayName("mật khẩu quá 128 ký tự bị từ chối")
     void password_over_128_characters_is_rejected() {
         var result =
                 new BrowserSession(mvc).post("/api/v1/auth/register", registerJson(uniqueEmail(), "a".repeat(129)));

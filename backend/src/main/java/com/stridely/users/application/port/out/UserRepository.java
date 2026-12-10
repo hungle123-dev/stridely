@@ -16,9 +16,9 @@ public interface UserRepository {
     Optional<User> findByEmail(Email email);
 
     /**
-     * Lưu tài khoản mới và ghi xuống database ngay, để trùng email lộ ra trong lời gọi này chứ không phải lúc commit.
+     * Lưu và ghi xuống database ngay, để trùng email lộ ra trong lời gọi này chứ không phải lúc commit.
      *
      * @throws EmailAlreadyUsedException ràng buộc {@code UNIQUE} bắt được: người khác vừa đăng ký cùng email
      */
-    void add(User user);
+    void save(User user);
 }

@@ -1,6 +1,6 @@
 package com.stridely.users.adapter.out.security;
 
-import com.stridely.users.application.port.out.PasswordHasher;
+import com.stridely.users.application.port.out.PasswordHashingPort;
 import com.stridely.users.domain.model.PasswordHash;
 import java.util.UUID;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
  * ({@code $argon2id$v=19$m=19456,t=2,p=1$...}), nên sau này tăng tham số thì hash cũ vẫn kiểm được.
  */
 @Component
-class Argon2PasswordHasher implements PasswordHasher {
+class Argon2PasswordHashingAdapter implements PasswordHashingPort {
 
     private static final int SALT_BYTES = 16;
     private static final int HASH_BYTES = 32;

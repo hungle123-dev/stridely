@@ -14,7 +14,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
 @Component
-class UserRepositoryAdapter implements UserRepository {
+class UserPersistenceAdapter implements UserRepository {
 
     private static final String EMAIL_UNIQUE_CONSTRAINT = "users_email_uk";
     private static final TimeBasedEpochGenerator UUID_V7 = Generators.timeBasedEpochGenerator();
@@ -22,7 +22,7 @@ class UserRepositoryAdapter implements UserRepository {
     private final UserJpaRepository jpa;
     private final Clock clock;
 
-    UserRepositoryAdapter(UserJpaRepository jpa, Clock clock) {
+    UserPersistenceAdapter(UserJpaRepository jpa, Clock clock) {
         this.jpa = jpa;
         this.clock = clock;
     }
@@ -34,18 +34,18 @@ class UserRepositoryAdapter implements UserRepository {
 
     @Override
     public Optional<User> findById(UserId id) {
-        return jpa.findById(id.value()).map(UserMapper::toDomain);
+        return jpa.findById(id.value()).map(UserPersistenceMapper::toDomain);
     }
 
     @Override
     public Optional<User> findByEmail(Email email) {
-        return jpa.findByEmail(email.value()).map(UserMapper::toDomain);
+        return jpa.findByEmail(email.value()).map(UserPersistenceMapper::toDomain);
     }
 
     @Override
-    public void add(User user) {
+    public void save(User user) {
         try {
-            jpa.saveAndFlush(UserMapper.toEntity(user, clock.instant()));
+            jpa.saveAndFlush(UserPersistenceMapper.toEntity(user, clock.instant()));
         } catch (DataIntegrityViolationException e) {
             // Dịch lỗi của database sang ngôn ngữ của domain; lỗi ràng buộc khác vẫn là lỗi bất ngờ
             if (violates(e, EMAIL_UNIQUE_CONSTRAINT)) {

@@ -1,20 +1,21 @@
 package com.stridely.users.application.port.in;
 
 import com.stridely.users.application.command.LogInCommand;
-import com.stridely.users.application.view.UserView;
+import com.stridely.users.domain.model.UserId;
 import java.time.Duration;
 
 public interface LogInUseCase {
 
     /**
-     * Trả kết quả thay vì ném lỗi khi sai mật khẩu: ném lỗi sẽ rollback transaction và mất luôn lần sai vừa đếm, khiến
-     * khóa đăng nhập không bao giờ xảy ra.
+     * Trả kết quả thay vì ném exception khi đăng nhập thất bại. Ném exception thì transaction rollback và mất luôn lần sai
+     * vừa đếm, nên không bao giờ khóa được (ADR-0004). Adapter web đổi kết quả thành lỗi HTTP sau khi đã commit.
      */
     LogInResult logIn(LogInCommand command);
 
+    /** Chỉ có ba kết quả; {@code switch} bên gọi thiếu trường hợp nào là lỗi biên dịch. */
     sealed interface LogInResult {}
 
-    record Success(UserView user) implements LogInResult {}
+    record Success(UserId userId) implements LogInResult {}
 
     record InvalidCredentials() implements LogInResult {}
 

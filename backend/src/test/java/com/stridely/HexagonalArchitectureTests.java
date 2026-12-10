@@ -49,7 +49,7 @@ class HexagonalArchitectureTests {
                     "org.springframework.web..",
                     "jakarta.persistence..",
                     "org.springframework.jdbc..",
-                    // Băm mật khẩu, session là chi tiết của adapter: application chỉ biết port PasswordHasher
+                    // Băm mật khẩu, session là chi tiết của adapter: application chỉ biết PasswordHashingPort
                     "org.springframework.security..");
 
     @ArchTest

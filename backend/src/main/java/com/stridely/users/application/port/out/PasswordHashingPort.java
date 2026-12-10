@@ -2,7 +2,7 @@ package com.stridely.users.application.port.out;
 
 import com.stridely.users.domain.model.PasswordHash;
 
-public interface PasswordHasher {
+public interface PasswordHashingPort {
 
     PasswordHash hash(String rawPassword);
 

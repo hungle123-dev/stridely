@@ -5,6 +5,7 @@ import static com.stridely.users.adapter.in.web.AuthApiIT.uniqueEmail;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.stridely.TestcontainersConfiguration;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +27,7 @@ class AuthorizationMatrixIT {
     MockMvcTester mvc;
 
     @Test
+    @DisplayName("khách xem được hàng, không xem được tài khoản và admin")
     void anonymous_can_browse_but_not_see_account_or_admin() {
         var anonymous = new BrowserSession(mvc);
 
@@ -39,6 +41,7 @@ class AuthorizationMatrixIT {
     }
 
     @Test
+    @DisplayName("khách hàng xem được tài khoản mình, không vào được admin")
     void customer_sees_own_account_but_not_admin() {
         var customer = new BrowserSession(mvc);
         customer.post("/api/v1/auth/register", registerJson(uniqueEmail(), "mat-khau-du-dai"));

@@ -1,6 +1,6 @@
 package com.stridely.users.adapter.out.persistence;
 
-import com.stridely.users.application.port.out.LoginAttemptRepository;
+import com.stridely.users.application.port.out.LoginAttemptsRepository;
 import com.stridely.users.domain.model.Email;
 import com.stridely.users.domain.model.LoginAttempts;
 import java.sql.Timestamp;
@@ -13,11 +13,11 @@ import org.springframework.stereotype.Component;
  * đăng nhập đồng thời của cùng một cặp (email, IP) không cùng tạo dòng mới và không ghi đè bộ đếm của nhau.
  */
 @Component
-class LoginAttemptRepositoryAdapter implements LoginAttemptRepository {
+class LoginAttemptsPersistenceAdapter implements LoginAttemptsRepository {
 
     private final JdbcClient jdbc;
 
-    LoginAttemptRepositoryAdapter(JdbcClient jdbc) {
+    LoginAttemptsPersistenceAdapter(JdbcClient jdbc) {
         this.jdbc = jdbc;
     }
 

@@ -8,9 +8,9 @@ import com.stridely.users.domain.model.UserId;
 import java.time.Instant;
 
 /** Chuyển giữa aggregate và entity JPA; domain không biết JPA tồn tại (ADR-0001). */
-final class UserMapper {
+final class UserPersistenceMapper {
 
-    private UserMapper() {}
+    private UserPersistenceMapper() {}
 
     static UserJpaEntity toEntity(User user, Instant now) {
         return new UserJpaEntity(

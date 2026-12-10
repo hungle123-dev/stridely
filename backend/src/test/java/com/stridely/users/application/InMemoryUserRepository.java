@@ -1,4 +1,4 @@
-package com.stridely.users.application.service;
+package com.stridely.users.application;
 
 import com.stridely.users.application.port.out.UserRepository;
 import com.stridely.users.domain.model.Email;
@@ -9,9 +9,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-class InMemoryUsers implements UserRepository {
+/** Fake dùng chung cho test tầng application. */
+public class InMemoryUserRepository implements UserRepository {
 
-    private final Map<UserId, User> byId = new LinkedHashMap<>();
+    private final Map<UserId, User> users = new LinkedHashMap<>();
 
     @Override
     public UserId nextIdentity() {
@@ -20,16 +21,16 @@ class InMemoryUsers implements UserRepository {
 
     @Override
     public Optional<User> findById(UserId id) {
-        return Optional.ofNullable(byId.get(id));
+        return Optional.ofNullable(users.get(id));
     }
 
     @Override
     public Optional<User> findByEmail(Email email) {
-        return byId.values().stream().filter(u -> u.email().equals(email)).findFirst();
+        return users.values().stream().filter(u -> u.email().equals(email)).findFirst();
     }
 
     @Override
-    public void add(User user) {
-        byId.put(user.id(), user);
+    public void save(User user) {
+        users.put(user.id(), user);
     }
 }

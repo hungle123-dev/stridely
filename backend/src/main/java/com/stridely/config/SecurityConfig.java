@@ -64,7 +64,7 @@ class SecurityConfig {
         return http.build();
     }
 
-    /** Dùng chung cho filter chain và {@code SessionLogin}, để cả hai đọc ghi cùng một chỗ. */
+    /** Dùng chung cho filter chain và {@code AuthController}, để cả hai đọc ghi cùng một chỗ. */
     @Bean
     SecurityContextRepository securityContextRepository() {
         return new HttpSessionSecurityContextRepository();

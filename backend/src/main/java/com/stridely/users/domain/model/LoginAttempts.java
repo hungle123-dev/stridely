@@ -32,7 +32,8 @@ public final class LoginAttempts {
         this.lockedUntil = lockedUntil;
     }
 
-    public static LoginAttempts none(Email email, String clientIp, Instant now) {
+    /** Cặp chưa sai lần nào. */
+    public static LoginAttempts create(Email email, String clientIp, Instant now) {
         return new LoginAttempts(email, clientIp, 0, now, null);
     }
 
@@ -83,5 +84,16 @@ public final class LoginAttempts {
 
     public Optional<Instant> lockedUntil() {
         return Optional.ofNullable(lockedUntil);
+    }
+
+    /** Định danh là cặp (email, IP). */
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof LoginAttempts other && email.equals(other.email) && clientIp.equals(other.clientIp);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(email, clientIp);
     }
 }

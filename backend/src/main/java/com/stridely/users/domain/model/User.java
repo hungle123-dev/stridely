@@ -89,4 +89,15 @@ public final class User {
     public Long version() {
         return version;
     }
+
+    /** Hai đối tượng cùng ID là cùng một tài khoản. */
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof User other && id.equals(other.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return id.hashCode();
+    }
 }

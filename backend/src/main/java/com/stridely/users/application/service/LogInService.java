@@ -3,10 +3,9 @@ package com.stridely.users.application.service;
 import com.stridely.shared.application.UseCase;
 import com.stridely.users.application.command.LogInCommand;
 import com.stridely.users.application.port.in.LogInUseCase;
-import com.stridely.users.application.port.out.LoginAttemptRepository;
-import com.stridely.users.application.port.out.PasswordHasher;
+import com.stridely.users.application.port.out.LoginAttemptsRepository;
+import com.stridely.users.application.port.out.PasswordHashingPort;
 import com.stridely.users.application.port.out.UserRepository;
-import com.stridely.users.application.view.UserView;
 import com.stridely.users.domain.model.User;
 import java.time.Clock;
 
@@ -15,15 +14,18 @@ import java.time.Clock;
 class LogInService implements LogInUseCase {
 
     private final UserRepository users;
-    private final LoginAttemptRepository loginAttempts;
-    private final PasswordHasher passwordHasher;
+    private final LoginAttemptsRepository loginAttempts;
+    private final PasswordHashingPort passwordHashing;
     private final Clock clock;
 
     LogInService(
-            UserRepository users, LoginAttemptRepository loginAttempts, PasswordHasher passwordHasher, Clock clock) {
+            UserRepository users,
+            LoginAttemptsRepository loginAttempts,
+            PasswordHashingPort passwordHashing,
+            Clock clock) {
         this.users = users;
         this.loginAttempts = loginAttempts;
-        this.passwordHasher = passwordHasher;
+        this.passwordHashing = passwordHashing;
         this.clock = clock;
     }
 
@@ -38,12 +40,12 @@ class LogInService implements LogInUseCase {
 
         var user = users.findByEmail(command.email());
         // Email không có tài khoản vẫn so với một hash giả, để hai trường hợp tốn thời gian như nhau
-        var hash = user.map(User::passwordHash).orElseGet(passwordHasher::dummy);
-        var passwordMatches = passwordHasher.matches(command.password(), hash);
+        var hash = user.map(User::passwordHash).orElseGet(passwordHashing::dummy);
+        var passwordMatches = passwordHashing.matches(command.password(), hash);
 
         if (user.isPresent() && passwordMatches) {
             loginAttempts.delete(command.email(), command.clientIp());
-            return new Success(UserView.from(user.get()));
+            return new Success(user.get().id());
         }
         attempts.recordFailure(now);
         loginAttempts.save(attempts);

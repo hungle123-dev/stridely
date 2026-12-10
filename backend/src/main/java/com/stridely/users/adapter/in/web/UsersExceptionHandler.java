@@ -4,6 +4,7 @@ import com.stridely.shared.adapter.in.web.Problems;
 import com.stridely.users.domain.exception.EmailAlreadyUsedException;
 import com.stridely.users.domain.exception.InvalidCredentialsException;
 import com.stridely.users.domain.exception.LoginLockedException;
+import com.stridely.users.domain.exception.UserNotFoundException;
 import com.stridely.users.domain.exception.UsersException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -14,6 +15,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+/**
+ * Ánh xạ lỗi nghiệp vụ của users sang Problem Details. Ưu tiên cao hơn {@code GlobalExceptionHandler}, vốn bắt mọi
+ * {@code Exception} thành {@code 500}.
+ */
 @RestControllerAdvice(basePackageClasses = UsersExceptionHandler.class)
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class UsersExceptionHandler {
@@ -30,6 +35,8 @@ class UsersExceptionHandler {
                         "invalid-credentials",
                         "Đăng nhập thất bại",
                         "Email hoặc mật khẩu không đúng.");
+            case UserNotFoundException _ ->
+                problem(HttpStatus.NOT_FOUND, "not-found", "Không tìm thấy", "Không tìm thấy tài khoản.");
             case LoginLockedException locked ->
                 ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
                         .header(HttpHeaders.RETRY_AFTER, Long.toString(retryAfterSeconds(locked)))

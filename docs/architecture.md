@@ -198,7 +198,7 @@ orders/
 │   │   ├── OrderEvent.java              sealed interface
 │   │   ├── OrderPlaced.java, OrderCancelled.java, OrderStatusChanged.java
 │   ├── exception/
-│   │   ├── OrderException.java          sealed, extends DomainException
+│   │   ├── OrdersException.java         sealed, extends DomainException
 │   │   ├── EmptyOrderException.java, OutOfStockException.java,
 │   │   │   InvalidOrderTransitionException.java, OrderNotFoundException.java
 │   └── service/
@@ -304,7 +304,7 @@ application.port.in.PlaceOrderUseCase  ←implements─  application.service.Pla
   7. cartPort.clear(buyer)
   ▼                                               transaction commit (hoặc rollback toàn bộ)
 OrderController → findOrdersQuery.byId(...) → OrderResponse.from(view) → 201 + Location
-Exception → OrdersExceptionHandler (switch trên sealed OrderException) → ProblemDetail
+Exception → OrdersExceptionHandler (switch trên sealed OrdersException) → ProblemDetail
 ```
 
 **Một transaction sửa ba aggregate** (`Order`, các `StockItem`, `Cart`) là **ngoại lệ có chủ đích** với luật "một transaction một aggregate" (G3.09 mục 4.3 luật 4, mục 7.3). Chấp nhận ở bản 1 vì cả ba nằm trong cùng một PostgreSQL, và khách cần thấy "đặt xong là đã trừ kho". Phương án nhất quán sau (Saga, G9.05) được ghi trong ADR-0001 để xem lại ở bản 2.
@@ -318,28 +318,29 @@ Exception → OrdersExceptionHandler (switch trên sealed OrderException) → Pr
 - **Domain không biết HTTP.** Mỗi module có cây lỗi `sealed`, gốc là `shared.domain.DomainException` (unchecked, để transaction rollback):
 
 ```java
-public sealed abstract class OrderException extends DomainException
+public abstract sealed class OrdersException extends DomainException
     permits EmptyOrderException, OutOfStockException, InvalidOrderTransitionException, OrderNotFoundException { ... }
 ```
 
 - **Mỗi module tự ánh xạ lỗi của mình** trong `adapter/in/web/<Module>ExceptionHandler`. `switch` trên kiểu `sealed` nên không cần `default`: thêm lỗi mới mà quên ánh xạ là lỗi biên dịch.
 
 ```java
-@RestControllerAdvice(basePackageClasses = OrderController.class)
+@RestControllerAdvice(basePackageClasses = OrdersExceptionHandler.class)
+@Order(Ordered.HIGHEST_PRECEDENCE)
 class OrdersExceptionHandler {
-  @ExceptionHandler(OrderException.class)
-  ProblemDetail handle(OrderException e) {
+  @ExceptionHandler(OrdersException.class)
+  ProblemDetail handle(OrdersException e) {
     return switch (e) {
-      case EmptyOrderException x               -> Problems.of(CONFLICT, "cart-empty", e);
-      case OutOfStockException x               -> Problems.of(CONFLICT, "out-of-stock", e);
-      case InvalidOrderTransitionException x   -> Problems.of(CONFLICT, "invalid-order-transition", e);
-      case OrderNotFoundException x            -> Problems.of(NOT_FOUND, "not-found", e);
+      case EmptyOrderException _ -> Problems.of(CONFLICT, "cart-empty", "Giỏ hàng trống", "Giỏ hàng chưa có sản phẩm.");
+      case OutOfStockException x -> Problems.of(CONFLICT, "out-of-stock", "Không đủ hàng", x.describe());
+      case InvalidOrderTransitionException _ -> Problems.of(CONFLICT, "invalid-order-transition", ...);
+      case OrderNotFoundException _ -> Problems.of(NOT_FOUND, "not-found", "Không tìm thấy", "Không tìm thấy đơn hàng.");
     };
   }
 }
 ```
 
-- `config/GlobalExceptionHandler extends ResponseEntityExceptionHandler` lo phần còn lại: lỗi validation (`400`), sai kiểu, `500`.
+- `config/GlobalExceptionHandler extends ResponseEntityExceptionHandler` lo phần còn lại: tham số query sai (`400 invalid-input`), body JSON sai (`422 validation-error`), chưa đăng nhập (`401`), không đủ quyền hoặc thiếu token CSRF (`403`), sai kiểu, `500`.
 - `400` sai hình dạng, `422` giá trị không hợp lệ, `409` xung đột trạng thái, `404` không thấy, `401` chưa đăng nhập, `403` không đủ quyền.
 - `500` chỉ có câu chung chung kèm `requestId`; stack trace chỉ nằm trong log. Client rẽ nhánh theo `type`, không theo `detail`.
 
@@ -391,7 +392,7 @@ public @interface ReadOnlyUseCase {}
 
 ### 5.7. Spring
 
-- Chỉ constructor injection, field `final`. Lombok chỉ dùng ở `adapter` và `config`, **cấm** trong `domain`.
+- Chỉ constructor injection (viết tay, không Lombok), field `final`.
 - Actuator chỉ lộ `health` (thêm `prometheus` ở bản 3).
 
 ---
