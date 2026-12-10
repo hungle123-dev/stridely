@@ -1,4 +1,5 @@
 import type { ProductSort } from "../types";
+import { COLORS } from "./colors";
 
 export type Option<T extends string = string> = {
   value: T;
@@ -13,20 +14,7 @@ export const SIZE_OPTIONS: Option[] = ["39", "40", "41", "42", "43", "44", "S", 
   }),
 );
 
-export const COLOR_OPTIONS: Option[] = [
-  { value: "black", label: "Đen" },
-  { value: "white", label: "Trắng" },
-  { value: "grey", label: "Xám" },
-  { value: "blue", label: "Xanh dương" },
-  { value: "navy", label: "Xanh navy" },
-  { value: "green", label: "Xanh lá" },
-  { value: "red", label: "Đỏ" },
-  { value: "pink", label: "Hồng" },
-  { value: "orange", label: "Cam" },
-  { value: "yellow", label: "Vàng" },
-  { value: "purple", label: "Tím" },
-  { value: "beige", label: "Be" },
-];
+export const COLOR_OPTIONS: Option[] = COLORS.map(({ value, label }) => ({ value, label }));
 
 export const GENDER_OPTIONS: Option[] = [
   { value: "MEN", label: "Nam" },

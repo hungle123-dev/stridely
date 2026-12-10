@@ -21,6 +21,12 @@ describe("ProductGrid", () => {
     expect(screen.queryByText("Hết hàng")).not.toBeInTheDocument();
   });
 
+  it("links each product to its detail page", () => {
+    render(<ProductGrid products={[aeroRun]} />);
+
+    expect(screen.getByRole("link", { name: /Aero Run 3/ })).toHaveAttribute("href", "/products/aero-run-3");
+  });
+
   it("marks a sold-out product", () => {
     render(<ProductGrid products={[{ ...aeroRun, inStock: false }]} />);
 
