@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import type { CategoryNode } from "../types";
 
 type CategoryNavProps = {
@@ -15,11 +17,15 @@ export function CategoryNav({ categories }: CategoryNavProps) {
       <ul className="grid gap-6 sm:grid-cols-3">
         {categories.map((category) => (
           <li key={category.slug}>
-            <h2 className="text-lg font-semibold">{category.name}</h2>
+            <h2 className="text-lg font-semibold">
+              <Link href={categoryHref(category)}>{category.name}</Link>
+            </h2>
             {category.children.length > 0 && (
               <ul className="mt-2 space-y-1 text-neutral-600">
                 {category.children.map((child) => (
-                  <li key={child.slug}>{child.name}</li>
+                  <li key={child.slug}>
+                    <Link href={categoryHref(child)}>{child.name}</Link>
+                  </li>
                 ))}
               </ul>
             )}
@@ -28,4 +34,8 @@ export function CategoryNav({ categories }: CategoryNavProps) {
       </ul>
     </nav>
   );
+}
+
+function categoryHref(category: CategoryNode): string {
+  return `/products?category=${encodeURIComponent(category.slug)}`;
 }

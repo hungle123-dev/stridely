@@ -1,6 +1,22 @@
 // SINH TỰ ĐỘNG bằng `npm run gen:api` từ /v3/api-docs. Không sửa tay.
 
 export interface paths {
+    "/api/v1/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -21,6 +37,33 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        MoneyResponse: {
+            amount: string;
+            currency: string;
+        };
+        PageResponseProductSummaryResponse: {
+            items: components["schemas"]["ProductSummaryResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            limit: number;
+            /** Format: int64 */
+            totalItems: number;
+            /** Format: int32 */
+            totalPages: number;
+        };
+        ProductCategoryResponse: {
+            slug: string;
+            name: string;
+        };
+        ProductSummaryResponse: {
+            slug: string;
+            name: string;
+            gender: string;
+            category: components["schemas"]["ProductCategoryResponse"];
+            priceFrom: components["schemas"]["MoneyResponse"];
+            inStock: boolean;
+        };
         CategoryResponse: {
             slug: string;
             name: string;
@@ -35,6 +78,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    search: {
+        parameters: {
+            query?: {
+                category?: string;
+                gender?: string;
+                size?: string;
+                color?: string;
+                minPrice?: number;
+                maxPrice?: number;
+                q?: string;
+                sort?: string;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PageResponseProductSummaryResponse"];
+                };
+            };
+        };
+    };
     tree: {
         parameters: {
             query?: never;
