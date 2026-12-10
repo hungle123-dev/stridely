@@ -235,6 +235,8 @@ orders/
 
 **Mỗi module dùng đúng khuôn này**, kể cả module gần như CRUD (`users`, `cart`): nhất quán quan trọng hơn tiết kiệm vài file. Cái giá được ghi trong ADR-0001.
 
+**Domain model chỉ ra đời cùng use case ghi đầu tiên cần nó.** Phía đọc không dựng aggregate (CQRS mức nhẹ, coding-conventions mục 3.6), nên một module mới chỉ có use case đọc sẽ có `domain/model/` gần như trống. Ví dụ: sau US-01, `catalog` mới có `Gender` (kiểu domain mà `ProductFilter` dùng). Aggregate tồn tại để giữ bất biến khi ghi; dựng trước khi có lệnh ghi là đoán thiết kế mà không có luật nào để test. Lộ trình của `catalog`: `StockItem` ở US-05 (không trừ quá tồn kho, NFR-01); `Product`, `ProductVariant`, `Sku`, `Category` ở US-07 (SKU không trùng, giá > 0, ẩn hay hiện sản phẩm).
+
 ### 4.5. Luật phụ thuộc
 
 ```
