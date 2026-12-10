@@ -703,11 +703,11 @@ Hai client theo hai đường gọi API ([architecture.md](architecture.md) mụ
 | Client | Chạy ở | Dùng cho | Khác biệt |
 |---|---|---|---|
 | `serverApiClient` (`server-api-client.ts`, `server-only`) | Server Next.js | Dữ liệu công khai (catalog) | URL nội bộ `STRIDELY_API_URL`, không cookie |
-| `browserApiClient` (`browser-api-client.ts`) | Trình duyệt | Dữ liệu riêng, đăng nhập | URL công khai `NEXT_PUBLIC_API_URL`, cookie session, CSRF |
+| `browserApiClient` (`browser-api-client.ts`) | Trình duyệt | Dữ liệu riêng, đăng nhập | Đường dẫn tương đối `/api/...` qua Nginx (cùng origin, ADR-0005), cookie session, CSRF |
 
 - Không gọi `fetch` thẳng ngoài `lib/` (ESLint `no-restricted-globals`).
 - `browserApiClient`:
-  - luôn gửi `credentials: 'include'` để trình duyệt kèm cookie session;
+  - gọi đường dẫn tương đối, cùng origin nên trình duyệt tự kèm cookie session;
   - request ghi đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
   - gặp `403 csrf-token-invalid` thì gửi lại **một** lần (response đó đã kèm cookie token mới);
   - response lỗi → ném `ApiError` mang Problem Details đã parse và `retryAfterSeconds` từ header `Retry-After`.
@@ -731,7 +731,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 | Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
-| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/server-env.ts`, `lib/public-env.ts` kiểm bằng Zod | G8.04 |
+| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/server-env.ts` kiểm bằng Zod | G8.04 |
 | Ẩn nút admin chỉ là giao diện; quyền do backend kiểm | G8.03 |
 | Ảnh sản phẩm qua `next/image` với `remotePatterns` giới hạn domain | G8.01 |
 

@@ -6,7 +6,8 @@ Theo [Keep a Changelog](https://keepachangelog.com/vi/1.1.0/) và [SemVer](https
 
 ### Added
 - US-03 (frontend): trang `/login`, `/register`; header hiện "Xin chào, <tên>" và nút đăng xuất, hoặc link đăng nhập kèm `?next=` để quay lại trang đang xem. Lỗi hiện đúng chỗ: sai mật khẩu báo chung, bị khóa báo số phút từ `Retry-After`, email đã dùng, `422` dưới đúng ô. `?next=` chỉ nhận đường dẫn trong site (chặn open redirect).
-- Frontend gọi API từ trình duyệt qua `lib/browser-api-client.ts`: gửi cookie session, header `X-XSRF-TOKEN`, tự gửi lại một lần khi token CSRF đổi. ESLint cấm `fetch` ngoài `lib/`.
+- Frontend gọi API từ trình duyệt qua `lib/browser-api-client.ts`: cùng origin nên tự gửi cookie session, header `X-XSRF-TOKEN`, tự gửi lại một lần khi token CSRF đổi. ESLint cấm `fetch` ngoài `lib/`.
+- Lúc dev, Nginx (Docker Compose, cổng 8000) gộp web và API về một origin: `/api/` tới Spring Boot, còn lại tới Next.js. Bỏ CORS ở backend và `NEXT_PUBLIC_API_URL` ở frontend. Backend đọc IP người dùng từ `X-Forwarded-For` do Nginx ghi đè, chỉ khi kết nối đến từ proxy nội bộ (ADR-0005).
 - Header bảo mật cho mọi trang: `Content-Security-Policy`, `X-Content-Type-Options`, `Referrer-Policy`.
 - US-03 (backend): đăng ký `POST /api/v1/auth/register`, đăng nhập `/auth/login`, đăng xuất `/auth/logout`, `GET /api/v1/me`. Session phía server lưu trong PostgreSQL (Spring Session JDBC), cookie `HttpOnly; SameSite=Lax; Secure`, đổi session ID khi đăng nhập, chống CSRF bằng cookie `XSRF-TOKEN` + header `X-XSRF-TOKEN` (ADR-0003). Mật khẩu băm bằng Argon2id. Sai mật khẩu 5 lần trong 15 phút từ cùng IP thì khóa cặp (email, IP) 15 phút, trả `429` kèm `Retry-After` (ADR-0004).
 - Phân quyền mặc định là từ chối: endpoint không khai báo công khai đều cần đăng nhập; `/api/v1/admin/**` cần `ADMIN`. `401`, `403` trả Problem Details.

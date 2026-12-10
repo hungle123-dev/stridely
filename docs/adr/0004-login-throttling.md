@@ -50,7 +50,7 @@ Dùng **lựa chọn 3**:
 3. Khi đang khóa, **không kiểm mật khẩu**, kể cả mật khẩu đúng: trả `429 login-locked` kèm header `Retry-After` (giây, làm tròn lên).
 4. **Đồng thời**: `INSERT ... ON CONFLICT DO NOTHING` rồi `SELECT ... FOR UPDATE`. Các request của cùng một cặp xếp hàng, bộ đếm không mất cập nhật.
 5. **Không mất bộ đếm khi rollback**: use case trả kết quả (`Success`, `InvalidCredentials`, `Locked`) thay vì ném exception. Transaction commit lần sai; controller mới đổi kết quả thành lỗi HTTP.
-6. **IP lấy từ kết nối** (`remoteAddr`), không đọc `X-Forwarded-For`: header đó ai cũng tự đặt được để né khóa. Khi có Nginx phía trước (giai đoạn A) thì chỉ tin header do Nginx đặt, cấu hình lúc đó.
+6. *(Cách tin header của Nginx: xem [ADR-0005](0005-nginx-single-origin-in-dev.md).)* **IP lấy từ kết nối** (`remoteAddr`), không đọc `X-Forwarded-For`: header đó ai cũng tự đặt được để né khóa. Khi có Nginx phía trước (giai đoạn A) thì chỉ tin header do Nginx đặt, cấu hình lúc đó.
 7. Đăng nhập sai và email không tồn tại trả **cùng một** `401 invalid-credentials`, và tốn **cùng thời gian** (so mật khẩu với một hash giả) (G8.02 mục 3.3).
 
 ## Hệ quả

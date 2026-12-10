@@ -60,7 +60,7 @@ Test gắn với tiêu chí chấp nhận có `@DisplayName("US-xx: ...")`. Test
 ## Lệnh
 
 ```bash
-docker compose up -d                       # PostgreSQL dev (cổng 15432)
+docker compose up -d                       # PostgreSQL dev (cổng 15432) + Nginx: mở web ở http://localhost:8000 (ADR-0005)
 
 cd backend
 ./mvnw spotless:apply                      # format, chạy trước mỗi commit

@@ -14,7 +14,7 @@
 
 ---
 
-## 1. Vì sao bản 0–1 chưa có Nginx?
+## 1. Nginx ở bản 0–1: chỉ để gộp một origin
 
 | Việc Nginx làm (G9.01 mục 6.2) | Ở bản 0–1 (chạy trên máy cá nhân) |
 |---|---|
@@ -23,9 +23,9 @@
 | Đệm client chậm, nén gzip | Không có client chậm trên localhost |
 | Rate limit thô theo IP | Chưa có ai tấn công |
 | Phát file tĩnh | Next.js dev server tự phát |
-| Một domain cho cả web và API (tránh CORS) | Cấu hình CORS cho `localhost:3000` là đủ |
+| Một domain cho cả web và API (tránh CORS) | **Đã dùng từ lúc dev** ([ADR-0005](adr/0005-nginx-single-origin-in-dev.md)): CORS làm dev khác deploy và đã gây lỗi đăng xuất |
 
-Kết luận: ở bản 0–1, Nginx chỉ thêm một container phải cấu hình mà không giải quyết vấn đề nào đang có. **Nginx xuất hiện ở giai đoạn A** (deploy lên internet), lúc mọi việc trong bảng trên đều trở thành vấn đề thật.
+Kết luận: ở bản 0–1, Nginx chỉ làm một việc là gộp web và API về một origin. Các việc còn lại trong bảng **bật ở giai đoạn A** (deploy lên internet), lúc mọi việc trong bảng trên đều trở thành vấn đề thật.
 
 Các thành phần khác cũng hoãn vì lý do tương tự:
 

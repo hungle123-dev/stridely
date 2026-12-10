@@ -56,14 +56,16 @@ Yêu cầu: JDK 25 trở lên, Node.js 22 trở lên, Docker.
 git clone <repo-url> stridely && cd stridely
 git config core.hooksPath .githooks      # bật hook kiểm commit message
 cp .env.example .env                     # giá trị mẫu đủ để chạy local
-docker compose up -d                     # PostgreSQL ở cổng 15432
+docker compose up -d                     # PostgreSQL (cổng 15432) và Nginx (cổng 8000)
 
 cd backend && ./mvnw spring-boot:run     # API: http://localhost:8080, Swagger: /swagger-ui.html
-cd frontend && npm install && npm run dev   # web: http://localhost:3000
+cd frontend && npm install && npm run dev   # Next.js ở cổng 3000
 ```
 
+Mở web ở **http://localhost:8000**. Nginx chuyển `/api/` tới backend, còn lại tới Next.js, nên trình duyệt chỉ thấy một origin và không cần CORS ([ADR-0005](docs/adr/0005-nginx-single-origin-in-dev.md)). Mở thẳng cổng 3000 thì trang vẫn hiện nhưng đăng nhập không chạy, vì `/api/` không có ở đó.
+
 - `spring-boot:run` tự bật profile `dev`: kết nối PostgreSQL của Docker Compose và nạp dữ liệu mẫu (`db/dev-data`).
-- Cổng bị chiếm: đổi `POSTGRES_PORT` trong `.env` (và `STRIDELY_DB_URL` cho backend); backend đổi cổng bằng biến `SERVER_PORT`, khi đó chạy frontend với `STRIDELY_API_URL=http://localhost:<cổng>` (server Next.js gọi API) và `NEXT_PUBLIC_API_URL=http://localhost:<cổng>` (trình duyệt gọi API). Frontend không chạy ở cổng 3000 thì đặt `STRIDELY_CORS_ALLOWED_ORIGINS` cho backend.
+- Cổng bị chiếm: đổi `POSTGRES_PORT` trong `.env` (và `STRIDELY_DB_URL` cho backend); backend đổi cổng bằng biến `SERVER_PORT`, khi đó đặt `BACKEND_PORT` cho Nginx và chạy frontend với `STRIDELY_API_URL=http://localhost:<cổng>`. Frontend chạy ở cổng khác 3000 thì đặt `FRONTEND_PORT`. Đổi xong chạy lại `docker compose up -d web`.
 - Không muốn dùng Docker Compose: chạy `TestStridelyApplication` (thư mục `backend/src/test`) từ IDE, PostgreSQL do Testcontainers tự bật.
 
 ## Lệnh thường dùng

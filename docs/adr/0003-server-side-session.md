@@ -72,7 +72,7 @@ Dùng **lựa chọn 2**, với Spring Security + Spring Session JDBC:
 6. **CSRF**: token kiểu SPA của Spring Security. Backend đặt cookie `XSRF-TOKEN` (JavaScript đọc được); frontend gửi lại giá trị qua header `X-XSRF-TOKEN` cho mọi request ghi. Trang khác không đọc được cookie của Stridely nên không giả được header. `SameSite=Lax` là lớp thứ hai.
 7. **Mặc định là từ chối**: endpoint không khai báo trong `SecurityConfig` đòi đăng nhập. Chỉ danh sách công khai (xem hàng, đăng ký, đăng nhập, health, OpenAPI) mở cho khách.
 8. **Giảm thiệt hại khi có XSS**: Content-Security-Policy do Next.js đặt; không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng (G8.01 mục 6.4).
-9. **CORS** lúc dev: chỉ `http://localhost:3000`, `allowCredentials=true`, cho phép header `X-XSRF-TOKEN`. Khi deploy cùng domain thì không cần CORS.
+9. *(Thay bởi [ADR-0005](0005-nginx-single-origin-in-dev.md): dev cũng đi qua Nginx, không còn CORS.)* **CORS** lúc dev: chỉ `http://localhost:3000`, `allowCredentials=true`, cho phép header `X-XSRF-TOKEN`. Khi deploy cùng domain thì không cần CORS.
 
 ## Hệ quả
 

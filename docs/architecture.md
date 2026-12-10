@@ -53,7 +53,7 @@ flowchart LR
 
 - Một loại dữ liệu chỉ đi **một** đường (mục 6.4).
 - Với backend, cả hai chỉ là HTTP client gọi cùng một REST API.
-- Lúc dev là hai origin (`localhost:3000`, `localhost:8080`) nên cần CORS. Khi deploy, Nginx gộp về một domain (`/api/*` → Spring, còn lại → Next.js), nên trình duyệt chỉ thấy một origin ([evolution.md](evolution.md) mục 2, giai đoạn A).
+- Cả lúc dev lẫn khi deploy, trình duyệt chỉ thấy **một origin**: Nginx chuyển `/api/` tới Spring Boot, còn lại tới Next.js. Vì vậy không có CORS, và cookie, CSRF, CSP đều tính trên cùng origin ([ADR-0005](adr/0005-nginx-single-origin-in-dev.md)). Đường ① là server Next.js gọi thẳng backend, không qua Nginx.
 - Nếu chuyển sang BFF (điều kiện ở ADR-0003), đường ② biến mất: mọi request đi qua Next.js.
 
 | Container | Trách nhiệm | Không làm |
@@ -471,7 +471,7 @@ frontend/
     │   └── layout/                         Page (khung mọi trang), SiteHeader (nhận UserMenu qua prop)
     ├── lib/
     │   ├── server-api-client.ts            server Next.js → API: dữ liệu công khai, ném ApiError
-    │   ├── browser-api-client.ts           trình duyệt → API: credentials: 'include', header X-XSRF-TOKEN, ném ApiError
+    │   ├── browser-api-client.ts           trình duyệt → /api qua Nginx (cùng origin): header X-XSRF-TOKEN, ném ApiError
     │   ├── api-error.ts                    class ApiError(problem, retryAfterSeconds): đọc Problem Details
     │   ├── problem-messages.ts             câu báo lỗi cho từng problem.type
     │   ├── apply-problem-to-form.ts        422 → lỗi dưới đúng ô, lỗi khác → đầu form
