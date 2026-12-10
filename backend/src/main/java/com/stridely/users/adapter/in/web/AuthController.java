@@ -56,8 +56,9 @@ class AuthController {
     }
 
     /**
-     * IP lấy từ kết nối ({@code remoteAddr}), không từ {@code X-Forwarded-For}: header đó ai cũng tự đặt được để né khóa
-     * đăng nhập (ADR-0004).
+     * IP lấy từ {@code remoteAddr}, không tự đọc {@code X-Forwarded-For}: header đó ai cũng tự đặt được để né khóa đăng
+     * nhập. Sau Nginx, Tomcat chỉ thay {@code remoteAddr} bằng IP trong header khi kết nối đến từ proxy nội bộ (ADR-0004,
+     * ADR-0005).
      */
     @PostMapping("/login")
     UserResponse logIn(

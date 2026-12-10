@@ -1,5 +1,4 @@
 import { ApiError } from "./api-error";
-import { publicEnv } from "./public-env";
 
 const CSRF_COOKIE = "XSRF-TOKEN";
 const CSRF_HEADER = "X-XSRF-TOKEN";
@@ -10,7 +9,7 @@ type Method = "GET" | "POST";
  * Gọi API từ trình duyệt (đường ②, architecture.md mục 2): dữ liệu riêng của người dùng, đi kèm cookie session
  * (ADR-0003). Bản phía server là `server-api-client.ts`.
  *
- * - `credentials: "include"`: lúc dev web và API khác cổng, phải bật thì trình duyệt mới gửi cookie.
+ * - Cùng origin với trang: Nginx chuyển `/api/` tới backend (ADR-0005), nên không cần CORS và cookie tự đi kèm.
  * - Request ghi gửi lại cookie `XSRF-TOKEN` qua header `X-XSRF-TOKEN` (double-submit, G8.02 mục 4.2). Trang khác không
  *   đọc được cookie của ta nên không giả được header này.
  */
@@ -29,10 +28,9 @@ async function request<T>(method: Method, path: string, body?: unknown, isRetry 
     headers[CSRF_HEADER] = csrfToken;
   }
 
-  const response = await fetch(new URL(path, publicEnv.NEXT_PUBLIC_API_URL), {
+  const response = await fetch(new URL(path, window.location.origin), {
     method,
     headers,
-    credentials: "include",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
 

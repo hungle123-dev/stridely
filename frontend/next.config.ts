@@ -1,11 +1,10 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV === "development";
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 /**
  * Content Security Policy (G8.01 mục 6.4): nếu lỡ có lỗ XSS, script lạ cũng không tải được từ domain khác và không gửi
- * dữ liệu đi đâu ngoài API của ta.
+ * dữ liệu đi đâu ngoài site của ta. API cùng origin qua Nginx (ADR-0005), nên `connect-src 'self'` là đủ.
  *
  * Đánh đổi: `script-src` còn `'unsafe-inline'` vì Next.js chèn script inline để nạp trang. Bỏ được bằng nonce, nhưng
  * nonce bắt mọi trang render lúc có request, mất phần dựng sẵn của Cache Components. Ta không chèn HTML từ người dùng
@@ -17,12 +16,11 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "font-src 'self'",
-  `connect-src 'self' ${new URL(apiUrl).origin}`,
+  "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  ...(isDev ? [] : ["upgrade-insecure-requests"]),
 ].join("; ");
 
 const nextConfig: NextConfig = {

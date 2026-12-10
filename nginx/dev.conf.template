@@ -1,0 +1,30 @@
+# Nginx cho dev (ADR-0005): trình duyệt chỉ thấy một origin, /api/ tới Spring Boot, còn lại tới Next.js.
+# Backend và frontend chạy trên máy (hot reload); image nginx thay ${...} bằng biến môi trường lúc khởi động.
+
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ""      close;
+}
+
+server {
+    listen 80;
+
+    location /api/ {
+        proxy_pass http://host.docker.internal:${BACKEND_PORT};
+        proxy_set_header Host $http_host;
+        # Ghi đè, không nối thêm: X-Forwarded-For do client tự gửi bị bỏ, nên không giả IP để né khóa đăng nhập (ADR-0004)
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        proxy_pass http://host.docker.internal:${FRONTEND_PORT};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # WebSocket cho hot reload của next dev
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+    }
+}
