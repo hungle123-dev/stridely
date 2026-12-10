@@ -1,0 +1,7 @@
+# Profile test: kết nối database do Testcontainers (@ServiceConnection) cấp, ghi đè các giá trị dưới.
+# Chỉ để các placeholder bắt buộc trong application.yaml phân giải được.
+spring:
+  datasource:
+    url: jdbc:postgresql://replaced-by-testcontainers/stridely
+    username: test
+    password: test

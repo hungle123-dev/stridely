@@ -1,0 +1,39 @@
+# Cấu hình chung. Secret và địa chỉ hạ tầng CHỈ đến từ biến môi trường (docs/architecture.md mục 5.3).
+# Thiếu biến bắt buộc thì app không khởi động. Giá trị cho máy cá nhân nằm ở application-dev.yaml.
+spring:
+  application:
+    name: stridely
+  datasource:
+    url: ${STRIDELY_DB_URL}
+    username: ${STRIDELY_DB_USERNAME}
+    password: ${STRIDELY_DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+  mvc:
+    problemdetails:
+      enabled: true
+  threads:
+    virtual:
+      enabled: true
+
+stridely:
+  cors:
+    allowed-origins: ${STRIDELY_CORS_ALLOWED_ORIGINS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "

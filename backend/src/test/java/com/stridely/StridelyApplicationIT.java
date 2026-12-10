@@ -1,0 +1,60 @@
+package com.stridely;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+
+/** Khói (smoke): toàn app khởi động trên PostgreSQL thật, Flyway chạy, `ddl-auto=validate` qua, các đường chính sống. */
+@SpringBootTest(properties = "stridely.cors.allowed-origins=http://localhost:3000")
+@AutoConfigureMockMvc
+@ActiveProfiles("test")
+@Import(TestcontainersConfiguration.class)
+class StridelyApplicationIT {
+
+    @Autowired
+    MockMvcTester mvc;
+
+    @Test
+    void health_is_up() {
+        assertThat(mvc.get().uri("/actuator/health"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.status")
+                .isEqualTo("UP");
+    }
+
+    @Test
+    void categories_endpoint_answers_on_empty_database() {
+        assertThat(mvc.get().uri("/api/v1/categories")).hasStatusOk().bodyJson().isEqualTo("[]");
+    }
+
+    @Test
+    void openapi_spec_is_published_for_frontend_type_generation() {
+        assertThat(mvc.get().uri("/v3/api-docs"))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.paths['/api/v1/categories']")
+                .isNotNull();
+    }
+
+    @Test
+    void cors_allows_the_dev_frontend() {
+        var result = mvc.options()
+                .uri("/api/v1/categories")
+                .header("Origin", "http://localhost:3000")
+                .header("Access-Control-Request-Method", "GET");
+
+        assertThat(result).hasStatusOk().hasHeader("Access-Control-Allow-Origin", "http://localhost:3000");
+    }
+
+    @Test
+    void unknown_path_returns_problem_details() {
+        assertThat(mvc.get().uri("/api/v1/does-not-exist")).hasStatus(404).hasContentType("application/problem+json");
+    }
+}

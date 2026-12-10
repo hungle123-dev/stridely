@@ -1,0 +1,13 @@
+# Profile dev: máy cá nhân, PostgreSQL từ `docker compose up -d`. Giá trị mặc định khớp .env.example.
+spring:
+  datasource:
+    url: ${STRIDELY_DB_URL:jdbc:postgresql://localhost:15432/stridely}
+    username: ${STRIDELY_DB_USERNAME:stridely}
+    password: ${STRIDELY_DB_PASSWORD:stridely-dev-only}
+  flyway:
+    # db/dev-data: dữ liệu mẫu chỉ cho dev, không bao giờ chạy ở production
+    locations: classpath:db/migration,classpath:db/dev-data
+
+stridely:
+  cors:
+    allowed-origins: ${STRIDELY_CORS_ALLOWED_ORIGINS:http://localhost:3000}

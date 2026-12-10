@@ -1,0 +1,21 @@
+# Hạ tầng cho môi trường dev. Backend và frontend chạy trực tiếp trên máy để hot reload.
+name: stridely
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-stridely}
+      POSTGRES_USER: ${POSTGRES_USER:-stridely}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-stridely-dev-only}
+    ports:
+      - "${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:
