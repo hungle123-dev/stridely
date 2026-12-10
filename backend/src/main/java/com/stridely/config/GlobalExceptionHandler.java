@@ -2,11 +2,10 @@ package com.stridely.config;
 
 import com.stridely.shared.adapter.in.web.FieldViolation;
 import com.stridely.shared.adapter.in.web.InvalidRequestException;
-import java.net.URI;
+import com.stridely.shared.adapter.in.web.Problems;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.slf4j.MDC;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -30,8 +29,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @Order(Ordered.LOWEST_PRECEDENCE)
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    static final URI INTERNAL_ERROR = URI.create("https://stridely.dev/problems/internal-error");
-    static final URI INVALID_INPUT = URI.create("https://stridely.dev/problems/invalid-input");
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(InvalidRequestException.class)
@@ -51,11 +48,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception e) {
         log.error("Unhandled exception", e);
-        var problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, "Có lỗi xảy ra phía máy chủ. Hãy thử lại sau.");
-        problem.setType(INTERNAL_ERROR);
-        problem.setTitle("Lỗi hệ thống");
-        return withRequestId(problem);
+        return Problems.of(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "internal-error",
+                "Lỗi hệ thống",
+                "Có lỗi xảy ra phía máy chủ. Hãy thử lại sau.");
     }
 
     // Mọi lỗi do lớp cha tạo đi qua đây: gắn requestId để tra log
@@ -63,17 +60,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (body instanceof ProblemDetail problem) {
-            withRequestId(problem);
+            Problems.withRequestId(problem);
         }
         return super.handleExceptionInternal(e, body, headers, status, request);
     }
 
     private static ProblemDetail invalidInput(List<FieldViolation> violations) {
-        var problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Tham số của request không hợp lệ.");
-        problem.setType(INVALID_INPUT);
-        problem.setTitle("Yêu cầu không hợp lệ");
+        var problem = Problems.of(
+                HttpStatus.BAD_REQUEST, "invalid-input", "Yêu cầu không hợp lệ", "Tham số của request không hợp lệ.");
         problem.setProperty("errors", violations);
-        return withRequestId(problem);
+        return problem;
     }
 
     private static FieldViolation toViolation(FieldError error) {
@@ -88,10 +84,5 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             default -> "invalid";
         };
         return new FieldViolation(error.getField(), code, error.getDefaultMessage());
-    }
-
-    private static ProblemDetail withRequestId(ProblemDetail problem) {
-        problem.setProperty(CorrelationIdFilter.MDC_KEY, MDC.get(CorrelationIdFilter.MDC_KEY));
-        return problem;
     }
 }

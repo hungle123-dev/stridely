@@ -40,6 +40,18 @@ class ProductFixture {
         return update("status = ?", "HIDDEN");
     }
 
+    ProductFixture draft() {
+        return update("status = ?", "DRAFT");
+    }
+
+    /** @param color {@code null} là ảnh chung cho mọi màu */
+    ProductFixture image(String url, String color, int sortOrder) {
+        jdbc.sql("INSERT INTO product_images (product_id, url, color, sort_order) VALUES (?, ?, ?, ?)")
+                .params(id, url, color, sortOrder)
+                .update();
+        return this;
+    }
+
     /** Biến thể giá mặc định; {@code onHand = 0} là hết hàng. */
     ProductFixture variant(String size, String color, int onHand) {
         return variant(size, color, onHand, DEFAULT_PRICE);

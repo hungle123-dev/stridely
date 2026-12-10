@@ -4,7 +4,9 @@ import com.stridely.catalog.application.port.in.FindProductsQuery;
 import com.stridely.catalog.application.port.out.ProductViewPort;
 import com.stridely.catalog.application.query.ProductFilter;
 import com.stridely.catalog.application.query.ProductSort;
+import com.stridely.catalog.application.view.ProductDetailView;
 import com.stridely.catalog.application.view.ProductSummaryView;
+import com.stridely.catalog.domain.exception.ProductNotFoundException;
 import com.stridely.shared.application.Page;
 import com.stridely.shared.application.PageRequest;
 import com.stridely.shared.application.ReadOnlyUseCase;
@@ -22,5 +24,10 @@ class FindProductsService implements FindProductsQuery {
     @Override
     public Page<ProductSummaryView> search(ProductFilter filter, ProductSort sort, PageRequest page) {
         return products.search(filter, sort, page);
+    }
+
+    @Override
+    public ProductDetailView bySlug(String slug) {
+        return products.findBySlug(slug).orElseThrow(() -> new ProductNotFoundException(slug));
     }
 }

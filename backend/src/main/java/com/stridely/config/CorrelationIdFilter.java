@@ -1,5 +1,6 @@
 package com.stridely.config;
 
+import com.stridely.shared.adapter.in.web.Problems;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +27,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 class CorrelationIdFilter extends OncePerRequestFilter {
 
     static final String HEADER = "X-Request-Id";
-    static final String MDC_KEY = "requestId";
+    static final String MDC_KEY = Problems.REQUEST_ID;
     private static final Pattern VALID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
     @Override

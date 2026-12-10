@@ -3,10 +3,12 @@ package com.stridely.catalog.adapter.out.persistence;
 import static com.stridely.catalog.application.query.ProductFilterBuilder.aProductFilter;
 import static com.stridely.catalog.application.query.ProductFilterBuilder.noFilter;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.stridely.TestcontainersConfiguration;
 import com.stridely.catalog.application.query.ProductFilter;
 import com.stridely.catalog.application.query.ProductSort;
+import com.stridely.catalog.application.view.ProductDetailView;
 import com.stridely.catalog.application.view.ProductSummaryView;
 import com.stridely.catalog.domain.model.Gender;
 import com.stridely.shared.application.Page;
@@ -203,5 +205,74 @@ class ProductViewAdapterIT {
 
     private static List<String> slugsOf(Page<ProductSummaryView> page) {
         return page.items().stream().map(ProductSummaryView::slug).toList();
+    }
+
+    @Test
+    @DisplayName("US-02: chi tiết có mọi biến thể, mỗi biến thể chỉ cho biết còn hay hết hàng")
+    void detail_marks_each_variant_in_or_out_of_stock() {
+        catalog.product("aero-run", running)
+                .named("Aero Run")
+                .variant("40", "black", 0)
+                .variant("41", "black", 2)
+                .variant("41", "white", 1, 1_200_000);
+
+        var detail = adapter.findBySlug("aero-run").orElseThrow();
+
+        assertThat(detail.name()).isEqualTo("Aero Run");
+        assertThat(detail.categorySlug()).isEqualTo("running");
+        assertThat(detail.variants())
+                .extracting(ProductDetailView.Variant::size, ProductDetailView.Variant::color, v -> v.inStock())
+                .containsExactlyInAnyOrder(
+                        tuple("40", "black", false), tuple("41", "black", true), tuple("41", "white", true));
+        assertThat(detail.variants())
+                .allSatisfy(variant -> assertThat(variant.id()).isNotNull());
+        assertThat(detail.priceFrom()).isEqualTo(ProductFixture.DEFAULT_PRICE);
+    }
+
+    @Test
+    @DisplayName("US-02: ảnh theo thứ tự hiển thị, giữ màu của ảnh")
+    void detail_images_follow_sort_order() {
+        catalog.product("aero-run", running)
+                .variant("41", "black", 1)
+                .image("https://img.test/side.jpg", "black", 2)
+                .image("https://img.test/front.jpg", null, 1);
+
+        var images = adapter.findBySlug("aero-run").orElseThrow().images();
+
+        assertThat(images)
+                .containsExactly(
+                        new ProductDetailView.Image("https://img.test/front.jpg", null),
+                        new ProductDetailView.Image("https://img.test/side.jpg", "black"));
+    }
+
+    @Test
+    @DisplayName("US-02: sản phẩm chưa có ảnh vẫn xem được")
+    void detail_without_images_has_empty_list() {
+        catalog.product("aero-run", running).variant("41", "black", 1);
+
+        assertThat(adapter.findBySlug("aero-run").orElseThrow().images()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-02: sản phẩm ẩn, chưa bán, không có biến thể hoặc không tồn tại thì khách không xem được")
+    void detail_is_empty_for_products_customers_cannot_see() {
+        catalog.product("hidden-one", running).variant("41", "black", 1).hidden();
+        catalog.product("draft-one", running).variant("41", "black", 1).draft();
+        catalog.product("no-variants", running);
+
+        assertThat(adapter.findBySlug("hidden-one")).isEmpty();
+        assertThat(adapter.findBySlug("draft-one")).isEmpty();
+        assertThat(adapter.findBySlug("no-variants")).isEmpty();
+        assertThat(adapter.findBySlug("does-not-exist")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("US-02: sản phẩm hết sạch hàng vẫn xem được, mọi biến thể đều hết")
+    void sold_out_product_still_has_a_detail_page() {
+        catalog.product("sold-out", running).variant("41", "black", 0).variant("42", "black", 0);
+
+        var detail = adapter.findBySlug("sold-out").orElseThrow();
+
+        assertThat(detail.variants()).noneMatch(ProductDetailView.Variant::inStock);
     }
 }
