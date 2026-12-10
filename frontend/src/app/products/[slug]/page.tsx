@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 
-import { getProductMetadata, ProductDetail } from "@/features/catalog";
+import { Page } from "@/components/layout/page";
+import { getProductMetadata, ProductDetailSection } from "@/features/catalog";
 
 export async function generateMetadata({ params }: PageProps<"/products/[slug]">): Promise<Metadata> {
   const { slug } = await params;
@@ -9,8 +10,8 @@ export async function generateMetadata({ params }: PageProps<"/products/[slug]">
 
 export default function ProductPage({ params }: PageProps<"/products/[slug]">) {
   return (
-    <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-12">
-      <ProductDetail params={params} />
-    </main>
+    <Page>
+      <ProductDetailSection params={params} />
+    </Page>
   );
 }

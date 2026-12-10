@@ -16,7 +16,6 @@ type ProductPurchaseProps = {
   product: ProductDetail;
 };
 
-/** Phần cần tương tác của trang chi tiết: màu, size, giá, ảnh theo màu và nút thêm vào giỏ. */
 export function ProductPurchase({ product }: ProductPurchaseProps) {
   const [color, setColor] = useState(() => defaultColor(product.variants));
   const [selected, setSelected] = useState<ProductVariant>();

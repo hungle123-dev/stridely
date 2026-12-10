@@ -3,7 +3,7 @@ package com.stridely.users.application.command;
 import com.stridely.users.domain.model.Email;
 import java.util.Objects;
 
-/** @param clientIp địa chỉ kết nối tới server; không đọc từ header {@code X-Forwarded-For} (ADR-0004) */
+/** @param clientIp IP của người dùng, do adapter web xác định (ADR-0004, ADR-0005) */
 public record LogInCommand(Email email, String password, String clientIp) {
 
     public LogInCommand {

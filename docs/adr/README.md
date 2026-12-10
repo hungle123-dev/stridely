@@ -25,3 +25,4 @@ Không viết ADR cho quyết định nhỏ, dễ đổi: ghi trong mô tả PR 
 | [0002](0002-tech-stack.md) | Tech stack: Spring Boot, Next.js, PostgreSQL trong một monorepo | Accepted | 2026-12-10 |
 | [0003](0003-server-side-session.md) | Đăng nhập bằng session phía server, không dùng JWT | Accepted | 2026-12-10 |
 | [0004](0004-login-throttling.md) | Khóa đăng nhập theo cặp (email, IP), lưu trong PostgreSQL | Accepted | 2026-12-10 |
+| [0005](0005-nginx-single-origin-in-dev.md) | Dùng Nginx ngay từ lúc dev để web và API chung một origin | Accepted | 2026-12-10 |

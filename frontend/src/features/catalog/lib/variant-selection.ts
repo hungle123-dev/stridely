@@ -1,7 +1,6 @@
 import type { ProductVariant } from "../types";
 import { compareSizes } from "./size-order";
 
-/** Các màu của sản phẩm, theo thứ tự xuất hiện trong danh sách biến thể. */
 export function colorsOf(variants: ProductVariant[]): string[] {
   return [...new Set(variants.map((variant) => variant.color))];
 }
@@ -16,7 +15,6 @@ export function defaultColor(variants: ProductVariant[]): string {
   return variant.color;
 }
 
-/** Các biến thể của một màu, sắp theo size. */
 export function sizesOf(variants: ProductVariant[], color: string): ProductVariant[] {
   return variants.filter((variant) => variant.color === color).sort((a, b) => compareSizes(a.size, b.size));
 }

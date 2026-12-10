@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { Button } from "@/components/ui/button";
+
 import type { ProductVariant } from "../types";
 
 type AddToCartButtonProps = {
@@ -21,9 +23,9 @@ export function AddToCartButton({ variant, onMissingSize, soldOut }: AddToCartBu
 
   if (soldOut) {
     return (
-      <button type="button" disabled className="rounded bg-neutral-300 px-6 py-3 font-semibold text-white">
+      <Button size="lg" disabled>
         Hết hàng
-      </button>
+      </Button>
     );
   }
 
@@ -38,13 +40,9 @@ export function AddToCartButton({ variant, onMissingSize, soldOut }: AddToCartBu
 
   return (
     <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={handleClick}
-        className="rounded bg-black px-6 py-3 font-semibold text-white hover:bg-neutral-800"
-      >
+      <Button size="lg" onClick={handleClick}>
         Thêm vào giỏ
-      </button>
+      </Button>
       <p role="status" className="text-sm text-neutral-600">
         {notice}
       </p>

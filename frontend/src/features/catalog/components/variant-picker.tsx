@@ -45,7 +45,7 @@ export function VariantPicker({
               />
               <span
                 title={colorLabel(value)}
-                className="block size-9 rounded-full border-2 border-neutral-200 peer-checked:border-black peer-focus-visible:ring-2 peer-focus-visible:ring-black peer-focus-visible:ring-offset-2"
+                className="block size-9 rounded-full border-2 border-neutral-200 peer-checked:border-neutral-900 peer-focus-visible:ring-2 peer-focus-visible:ring-neutral-900 peer-focus-visible:ring-offset-2"
                 style={{ backgroundColor: colorSwatch(value) }}
               />
               <span className="sr-only">{colorLabel(value)}</span>
@@ -69,7 +69,7 @@ export function VariantPicker({
                 onChange={() => onSizeChange(variant)}
                 className="peer sr-only"
               />
-              <span className="block rounded border py-2 text-center text-sm peer-checked:border-black peer-checked:bg-black peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-black peer-focus-visible:ring-offset-2 peer-disabled:bg-neutral-50 peer-disabled:text-neutral-300 peer-disabled:line-through">
+              <span className="block rounded border py-2 text-center text-sm peer-checked:border-neutral-900 peer-checked:bg-neutral-900 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-neutral-900 peer-focus-visible:ring-offset-2 peer-disabled:bg-neutral-50 peer-disabled:text-neutral-300 peer-disabled:line-through">
                 {variant.size}
               </span>
             </label>

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
-import { SectionErrorBoundary } from "@/components/section-error-boundary";
+import { Loading } from "@/components/ui/loading";
+import { SectionErrorBoundary } from "@/components/ui/section-error-boundary";
 
 import { getProducts } from "../api/get-products";
 import { parseProductSearch } from "../lib/product-search";
@@ -9,7 +10,7 @@ import { ProductFilters } from "./product-filters";
 import { ProductGrid } from "./product-grid";
 import { ProductPagination } from "./product-pagination";
 
-type ProductCatalogProps = {
+type ProductListSectionProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
@@ -17,22 +18,22 @@ type ProductCatalogProps = {
  * Bộ lọc và kết quả đều phụ thuộc URL nên chỉ có lúc có request; phần còn lại của trang được dựng sẵn. Kết quả có
  * Suspense riêng để bộ lọc hiện ngay, không chờ API.
  */
-export function ProductCatalog({ searchParams }: ProductCatalogProps) {
+export function ProductListSection({ searchParams }: ProductListSectionProps) {
   return (
-    <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải...</p>}>
-      <ProductCatalogContent searchParams={searchParams} />
+    <Suspense fallback={<Loading label="Đang tải..." />}>
+      <ProductListContent searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ProductCatalogContent({ searchParams }: ProductCatalogProps) {
+async function ProductListContent({ searchParams }: ProductListSectionProps) {
   const search = parseProductSearch(await searchParams);
 
   return (
     <div className="flex flex-col gap-8">
       <ProductFilters search={search} />
       <SectionErrorBoundary message="Không tải được danh sách sản phẩm.">
-        <Suspense fallback={<p className="text-sm text-neutral-500">Đang tải sản phẩm...</p>}>
+        <Suspense fallback={<Loading label="Đang tải sản phẩm..." />}>
           <ProductResults search={search} />
         </Suspense>
       </SectionErrorBoundary>

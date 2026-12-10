@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { apiClient } from "@/lib/api-client";
+import { serverApiClient } from "@/lib/server-api-client";
 import { ApiError } from "@/lib/api-error";
 
 import { getProduct, toProductDetail } from "./get-product";
 
-vi.mock("@/lib/api-client", () => ({ apiClient: { get: vi.fn() } }));
+vi.mock("@/lib/server-api-client", () => ({ serverApiClient: { get: vi.fn() } }));
 
 const response = {
   slug: "aero-run-3",
@@ -33,7 +33,7 @@ function problem(status: number, type: string) {
 
 describe("getProduct", () => {
   beforeEach(() => {
-    vi.mocked(apiClient.get).mockReset();
+    vi.mocked(serverApiClient.get).mockReset();
   });
 
   it("maps the API response to the UI type", () => {
@@ -59,22 +59,22 @@ describe("getProduct", () => {
   });
 
   it("gives null for a product that does not exist or is hidden", async () => {
-    vi.mocked(apiClient.get).mockRejectedValue(problem(404, "not-found"));
+    vi.mocked(serverApiClient.get).mockRejectedValue(problem(404, "not-found"));
 
     await expect(getProduct("hidden-prototype")).resolves.toBeNull();
   });
 
   it("lets other errors through so the error boundary shows them", async () => {
-    vi.mocked(apiClient.get).mockRejectedValue(problem(500, "internal-error"));
+    vi.mocked(serverApiClient.get).mockRejectedValue(problem(500, "internal-error"));
 
     await expect(getProduct("aero-run-3-boom")).rejects.toThrow(ApiError);
   });
 
   it("escapes the slug in the URL", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue(response);
+    vi.mocked(serverApiClient.get).mockResolvedValue(response);
 
     await getProduct("a/b?c");
 
-    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/products/a%2Fb%3Fc");
+    expect(serverApiClient.get).toHaveBeenCalledWith("/api/v1/products/a%2Fb%3Fc");
   });
 });

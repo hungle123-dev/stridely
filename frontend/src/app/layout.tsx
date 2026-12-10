@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
 
+import { SiteHeader } from "@/components/layout/site-header";
+import { UserMenu } from "@/features/auth";
+
 import "./globals.css";
+import { Providers } from "./providers";
 
 const beVietnamPro = Be_Vietnam_Pro({
   variable: "--font-be-vietnam-pro",
@@ -17,7 +21,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={`${beVietnamPro.variable} h-full antialiased`}>
-      <body className="flex min-h-full flex-col">{children}</body>
+      <body className="flex min-h-full flex-col">
+        <Providers>
+          <SiteHeader userMenu={<UserMenu />} />
+          {children}
+        </Providers>
+      </body>
     </html>
   );
 }

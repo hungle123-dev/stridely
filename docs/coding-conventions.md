@@ -598,7 +598,7 @@ export const cartKeys = {
 
 // features/cart/api/get-cart.ts
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { apiClient } from '@/lib/api-client';
+import { browserApiClient } from '@/lib/browser-api-client';
 import type { components } from '@/types/api';
 import type { Cart } from '../types';
 import { cartKeys } from './keys';
@@ -606,7 +606,7 @@ import { cartKeys } from './keys';
 type CartResponse = components['schemas']['CartResponse'];
 
 export async function getCart(): Promise<Cart> {
-  return toCart(await apiClient.get<CartResponse>('/cart'));
+  return toCart(await browserApiClient.get<CartResponse>('/cart'));
 }
 
 export const cartQueryOptions = () => queryOptions({ queryKey: cartKeys.all, queryFn: getCart });
@@ -628,7 +628,7 @@ export function useSetItemQuantity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ variantId, quantity }: { variantId: string; quantity: number }) =>
-      apiClient.put<CartResponse>(`/cart/items/${variantId}`, { quantity }),
+      browserApiClient.put<CartResponse>(`/cart/items/${variantId}`, { quantity }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: cartKeys.all }),
   });
 }
@@ -642,11 +642,26 @@ export function useSetItemQuantity() {
 | Component trình bày không gọi API; component "nối dây" (`CartView`) gọi hook rồi truyền props | Dễ test, dễ tái dùng |
 | Mỗi file một component chính; component phụ nhỏ được để cùng file | Dễ tìm |
 | Không tính tiền, không quyết định còn hàng; chỉ hiển thị `inStock`, `subtotal` server trả | Backend là nguồn sự thật |
-| Truy cập được: dùng phần tử ngữ nghĩa, `label` cho input, focus nhìn thấy được (shadcn/ui có sẵn) | Testing Library tìm theo role, cũng là test truy cập |
+| Truy cập được: dùng phần tử ngữ nghĩa, `label` cho input, focus nhìn thấy được | Testing Library tìm theo role, cũng là test truy cập |
+
+Component mà trang dùng đặt tên `<Thing>Section` (`ProductListSection`, `ProductDetailSection`) khi nó tự lo `<Suspense>` và error boundary; phần lấy dữ liệu bên trong là `<Thing>Content`. Form là `<Thing>Form`. Nhờ vậy trang chỉ ghép, không biết feature lấy dữ liệu thế nào.
+
+**Giao diện dùng chung** (`components/ui/`, `components/layout/`): mọi trang và feature dùng các component này thay vì tự viết class Tailwind, để cả site cùng màu, cùng cỡ, cùng trạng thái lỗi.
+
+| Cần | Dùng | Không viết |
+|---|---|---|
+| Khung trang, tiêu đề | `<Page title width>` | `<main>`, `<h1>` tự đặt class |
+| Nút | `<Button variant size>` (`primary`, `link`) | `<button className=...>` |
+| Ô nhập trong form | `<TextField label hint error>` | `<label>` + `<input>` + `<p>` lỗi tự ghép |
+| Ô nhập, ô chọn đơn lẻ | `<Input>`, `<Select>` | `<select className=...>` |
+| Lỗi chung của form | `<FormError>` | |
+| Đang tải, lỗi một phần trang | `<Loading label>`, `<SectionErrorBoundary message>` | `<p className="text-sm text-neutral-500">Đang tải...` |
+
+ESLint chặn `<button>`, `<select>`, `<main>` ngoài `components/ui` và `components/layout` (`no-restricted-syntax`). Màu chính là `neutral-900`, lỗi là `red-600`; thêm biến thể mới thì thêm vào component, không thêm class lẻ ở nơi dùng.
 
 ### 11.4. `schemas/`: Zod
 
-- Một schema cho mỗi form, suy ra kiểu bằng `z.infer`.
+- Một schema cho mỗi form, suy ra kiểu bằng `z.infer`. Luật dùng chung giữa các form (email, độ dài mật khẩu) để ở một file `<thing>.schema.ts` riêng (`credentials.schema.ts`), không import chéo giữa hai schema form.
 - Giới hạn **chép từ** luật backend để báo lỗi sớm (số lượng 1–10, mật khẩu ≥ 8 ký tự); backend vẫn kiểm lại.
 
 ```ts
@@ -656,7 +671,7 @@ export type QuantityInput = z.infer<typeof quantitySchema>;
 
 ### 11.5. `stores/`: Zustand
 
-- Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, phiên đăng nhập (bộ nhớ), trạng thái giao diện.
+- Chỉ cho trạng thái **không đến từ server**: giỏ tạm của khách, trạng thái giao diện. Người đang đăng nhập là dữ liệu server (`GET /me`), nằm trong TanStack Query.
 - `persist` chỉ được dùng cho giỏ tạm. **Không bao giờ** persist token ([ADR-0003](adr/0003-server-side-session.md)).
 - Đọc bằng selector (`useGuestCartStore((s) => s.lines)`) để tránh render lại thừa.
 
@@ -672,7 +687,7 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
   const setQuantity = useSetItemQuantity();
 
   const onSubmit = form.handleSubmit((values) =>
-    setQuantity.mutate({ variantId, ...values }, { onError: (e) => applyProblemToForm(e, form) }));
+    setQuantity.mutate({ variantId, ...values }, { onError: (e) => applyProblemToForm(e, form.setError) }));
 
   return (/* <form onSubmit={onSubmit}> ... */);
 }
@@ -681,20 +696,28 @@ export function QuantityForm({ variantId, defaultQuantity }: Props) {
 - `applyProblemToForm` (trong `lib/`) đọc `ApiError`: `422` → `form.setError(field, message)` theo `errors[]`; lỗi khác → `form.setError('root', ...)`.
 - Nút submit bị vô hiệu khi đang gửi. Nút "Đặt hàng" sinh `Idempotency-Key` **một lần** khi mở trang checkout và giữ nguyên khi gửi lại ([api.md](api.md) mục 1.4).
 
-## 13. Gọi API và lỗi (`lib/api-client.ts`)
+## 13. Gọi API và lỗi (`lib/server-api-client.ts`, `lib/browser-api-client.ts`)
 
-- Mọi request đi qua `apiClient`; không gọi `fetch` thẳng ở nơi khác (ESLint `no-restricted-globals` cho `fetch` ngoài `lib/`).
-- `apiClient`:
-  - luôn gửi `credentials: 'include'` để trình duyệt kèm cookie session;
-  - request ghi (`POST`, `PUT`, `DELETE`) đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
-  - gặp `401` thì xóa dữ liệu `me` trong TanStack Query; không tự thử lại;
-  - response lỗi → ném `ApiError` mang Problem Details đã parse.
-- Code xử lý lỗi rẽ nhánh theo `error.problem.type` (slug), **không** theo `title` hay `detail`.
+Hai client theo hai đường gọi API ([architecture.md](architecture.md) mục 2):
+
+| Client | Chạy ở | Dùng cho | Khác biệt |
+|---|---|---|---|
+| `serverApiClient` (`server-api-client.ts`, `server-only`) | Server Next.js | Dữ liệu công khai (catalog) | URL nội bộ `STRIDELY_API_URL`, không cookie |
+| `browserApiClient` (`browser-api-client.ts`) | Trình duyệt | Dữ liệu riêng, đăng nhập | Đường dẫn tương đối `/api/...` qua Nginx (cùng origin, ADR-0005), cookie session, CSRF |
+
+- Không gọi `fetch` thẳng ngoài `lib/` (ESLint `no-restricted-globals`).
+- `browserApiClient`:
+  - gọi đường dẫn tương đối, cùng origin nên trình duyệt tự kèm cookie session;
+  - request ghi đọc cookie `XSRF-TOKEN` rồi gửi lại qua header `X-XSRF-TOKEN`;
+  - gặp `403 csrf-token-invalid` thì gửi lại **một** lần (response đó đã kèm cookie token mới);
+  - response lỗi → ném `ApiError` mang Problem Details đã parse và `retryAfterSeconds` từ header `Retry-After`.
+- `401` ở `GET /me` nghĩa là khách (`useMe()` trả `null`). Xử lý `401` chung (xóa `me`, chuyển tới `/login?next=`) thêm khi có trang cần đăng nhập (US-04).
+- Code xử lý lỗi rẽ nhánh theo slug của `problem.type`, **không** theo `title` hay `detail`. Câu hiển thị cho từng slug nằm ở `lib/problem-messages.ts`.
 
 ```ts
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly problem: Problem) { super(problem.title); }
-  is(type: ProblemType) { return this.problem.type.endsWith(`/${type}`); }
+  get slug() { /* https://stridely.dev/problems/out-of-stock → out-of-stock */ }
+  is(type: string) { return this.slug === type; }
 }
 
 // dùng
@@ -708,7 +731,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 | Không lưu thông tin đăng nhập ở `localStorage`; cookie session là `HttpOnly`, JavaScript chỉ đọc cookie `XSRF-TOKEN` | G8.02 mục 4.2, 5.6, ADR-0003 |
 | Không `dangerouslySetInnerHTML` với dữ liệu người dùng hoặc từ API | G8.01 mục 6.4 |
 | CSP, `X-Content-Type-Options`, `Referrer-Policy` đặt trong `next.config.ts` | G8.01 mục 6.4, 13 |
-| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/env.ts` kiểm bằng Zod | G8.04 |
+| Biến `NEXT_PUBLIC_*` là **công khai**; không đặt secret vào đó; `lib/server-env.ts` kiểm bằng Zod | G8.04 |
 | Ẩn nút admin chỉ là giao diện; quyền do backend kiểm | G8.03 |
 | Ảnh sản phẩm qua `next/image` với `remotePatterns` giới hạn domain | G8.01 |
 
@@ -718,7 +741,7 @@ if (error instanceof ApiError && error.is('out-of-stock')) { /* ... */ }
 |---|---|
 | Hàm thuần, schema | Vitest, file `.test.ts` cạnh code |
 | Component | Testing Library: tìm theo **role** và text người dùng thấy (`getByRole('button', { name: 'Thêm vào giỏ' })`), không theo class hay test id trừ khi bắt buộc |
-| Mock API | **MSW** ở `test/msw/handlers.ts`; không mock `apiClient` hay hook |
+| Mock API | **MSW** ở `test/msw/handlers.ts`; không mock client API hay hook |
 | E2E | Playwright ở `e2e/`, chạy với backend thật; mỗi test tự tạo dữ liệu qua API |
 
 Tên test mô tả hành vi, có ID yêu cầu khi liên quan:

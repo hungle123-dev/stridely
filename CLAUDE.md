@@ -43,7 +43,7 @@ Kiến thức nền lấy từ bộ bài học `D:\LearningSE\Lessons`; trích d
 7. **Bảo mật:** mặc định từ chối trong `SecurityConfig`; endpoint mới phải có dòng trong `AuthorizationMatrixIT`. Không log mật khẩu, hash, cookie, token; request/command có mật khẩu ghi đè `toString()`.
 8. **Thời gian:** inject `Clock`; domain nhận `Instant now`, không gọi `Instant.now()`.
 9. **Database:** chỉ đổi schema bằng migration Flyway mới; không sửa migration đã có trên `main`; đủ ràng buộc (`NOT NULL`, `CHECK`, `UNIQUE`, khóa ngoại) và index (checklist migration trong CONTRIBUTING).
-10. **Frontend:** theo phần B của coding-conventions: feature folder, `kebab-case`, named export, Server Component mặc định, dữ liệu server chỉ trong TanStack Query, mọi request qua `lib/api-client.ts`, kiểu API sinh bằng `npm run gen:api` (không sửa tay `types/api.d.ts`).
+10. **Frontend:** theo phần B của coding-conventions: feature folder, `kebab-case`, named export, Server Component mặc định, dữ liệu server chỉ trong TanStack Query, mọi request qua `lib/server-api-client.ts` hoặc `lib/browser-api-client.ts`, giao diện dùng `components/ui` và `components/layout` (`Button`, `TextField`, `Page`...) thay vì tự viết class, kiểu API sinh bằng `npm run gen:api` (không sửa tay `types/api.d.ts`).
 11. **Gọn:** không code chết, không comment thừa kể lại code; comment chỉ giải thích **vì sao**, kèm mã bài học hoặc ADR khi có. Không làm trước cho tương lai (YAGNI).
 
 ## Test
@@ -60,7 +60,7 @@ Test gắn với tiêu chí chấp nhận có `@DisplayName("US-xx: ...")`. Test
 ## Lệnh
 
 ```bash
-docker compose up -d                       # PostgreSQL dev (cổng 15432)
+docker compose up -d                       # PostgreSQL dev (cổng 15432) + Nginx: mở web ở http://localhost:8000 (ADR-0005)
 
 cd backend
 ./mvnw spotless:apply                      # format, chạy trước mỗi commit

@@ -2,8 +2,9 @@
 
 import { catchError, type ErrorInfo } from "next/error";
 
+import { Button } from "./button";
+
 type SectionErrorProps = {
-  /** Câu báo lỗi cho người dùng, ví dụ "Không tải được danh mục." */
   message: string;
 };
 
@@ -15,9 +16,9 @@ function SectionError({ message }: SectionErrorProps, { retry }: ErrorInfo) {
   return (
     <div role="alert" className="text-sm text-red-600">
       {message}{" "}
-      <button type="button" onClick={() => retry()} className="underline">
+      <Button variant="link" onClick={() => retry()}>
         Thử lại
-      </button>
+      </Button>
     </div>
   );
 }
