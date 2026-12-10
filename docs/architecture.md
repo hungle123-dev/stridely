@@ -428,7 +428,7 @@ frontend/
     │   ├── error.tsx, not-found.tsx, loading.tsx
     │   ├── (shop)/
     │   │   ├── products/page.tsx                   /products?size=42 (US-01), Server Component
-    │   │   ├── products/[slug]/page.tsx            /products/air-runner (US-02), Server Component + `'use cache'`
+    │   │   ├── products/[slug]/page.tsx            /products/air-runner (US-02), Server Component, lấy lúc có request (mục 6.4)
     │   │   ├── cart/page.tsx                       client (US-04)
     │   │   └── checkout/page.tsx                   client, cần đăng nhập (US-05)
     │   ├── (auth)/login/page.tsx, register/page.tsx
@@ -446,7 +446,7 @@ frontend/
     │   │   ├── api/
     │   │   │   ├── get-products.ts         hàm fetch (dùng được cả ở server) + queryOptions
     │   │   │   └── get-product.ts
-    │   │   ├── components/                 ProductCard, ProductGrid, SizePicker, FilterPanel
+    │   │   ├── components/                 ProductCard, ProductGrid, ProductFilters, VariantPicker, AddToCartButton
     │   │   ├── lib/                        product-filters.ts: đọc/ghi bộ lọc trên URL (hàm thuần)
     │   │   └── types.ts                    kiểu riêng của giao diện (nếu khác kiểu API)
     │   ├── cart/
@@ -529,6 +529,11 @@ Next.js 16 bật **Cache Components**: dữ liệu mặc định lấy lúc có 
   - Backend đã đủ nhanh ở quy mô này (đo ở NFR-02).
   - Xem lại khi NFR-02 không đạt, hoặc cho trang danh mục không lọc (URL ít, đáng cache bằng `'use cache'` + `cacheLife` ngắn).
 - Menu danh mục vẫn lấy lúc có request. Dữ liệu ít đổi nên là ứng viên đầu tiên cho `'use cache'`; chưa làm vì chưa có số đo cho thấy cần.
+- **Quyết định ở US-02: trang chi tiết sản phẩm cũng không cache.**
+  - Trang có cờ còn hàng của từng size. Cache thì khách thấy size "còn hàng" trong khi đã hết; khi có giỏ (US-04), backend vẫn chặn bằng `409 out-of-stock`, nhưng trải nghiệm tệ.
+  - `generateMetadata` và trang cùng cần sản phẩm: `getProduct` bọc trong `cache` của React, nên một request chỉ gọi API một lần.
+  - Đánh đổi: sản phẩm không có hoặc đã ẩn gọi `notFound()` **sau** khi khung trang đã gửi, nên HTTP status là `200` chứ không phải `404`. Next.js thêm `<meta name="robots" content="noindex">`, nên công cụ tìm kiếm không lập chỉ mục URL đó. Muốn status `404` thật thì phải biết sản phẩm không tồn tại trước khi gửi khung trang (prerender bằng `generateStaticParams` + `'use cache'`), tức là quay lại bài toán cache cờ còn hàng ở trên.
+  - Xem lại khi: SEO cần status `404` thật, hoặc tách phần thông tin ít đổi (tên, mô tả, ảnh) ra cache riêng và chỉ lấy cờ còn hàng lúc có request.
 
 ### 6.5. Đăng nhập trên trình duyệt ([ADR-0003](adr/0003-token-storage.md))
 
@@ -559,7 +564,7 @@ sequenceDiagram
 | `409 out-of-stock`, `409 cart-empty` | Component gọi mutation, theo `problem.type` | Thông báo cụ thể, giỏ được tải lại |
 | `401` | `api-client.ts`: refresh một lần, thất bại → xóa phiên, chuyển tới `/login?next=` | Trang đăng nhập |
 | `403` | `RequireAuth` / trang | Trang "Không có quyền" |
-| `404` | Server Component gọi `notFound()` | `not-found.tsx` |
+| `404` | Server Component gọi `notFound()` | `not-found.tsx`; với trang lấy dữ liệu lúc có request, HTTP status vẫn `200` kèm `noindex` (mục 6.4) |
 | Lỗi khi render một phần trang | Error boundary tạo bằng `catchError` (`next/error`), có nút `retry()`; **không** `try/catch` quanh JSX hay quanh `fetch` (nuốt tín hiệu nội bộ của Next.js) | Báo lỗi tại chỗ, phần còn lại của trang vẫn chạy |
 | `500`, mất mạng | `error.tsx`, toast | "Có lỗi xảy ra", kèm `requestId` để báo lỗi (G7.01) |
 

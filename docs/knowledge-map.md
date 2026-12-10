@@ -21,7 +21,7 @@ Ký hiệu trạng thái: ⚪ chưa · 🟡 đang làm · ✅ xong.
 | G0.02 OOP | Aggregate giữ luật của chính nó (`Order.cancel()`), đóng gói bằng package-private, composition thay kế thừa | 1 | `orders/domain/model/Order.java` | ⚪ |
 | G0.03 Value object, entity | `Money`, `Sku`, `OrderId`, `OrderCode`, `Quantity` là value object (`record`, tự kiểm hợp lệ); `Order`, `Product`, `Cart` là aggregate root; `OrderItem` là entity con | 1 | Test Java thuần của value object | ⚪ |
 | G0.04 Big-O | Ghi độ phức tạp của gộp giỏ hàng, lọc sản phẩm; giải thích vì sao cần index | 1 | Mô tả PR | ⚪ |
-| G0.05 Mảng, danh sách | Danh sách biến thể, ma trận size × màu ở trang chi tiết | 1 | `SizePicker` | ⚪ |
+| G0.05 Mảng, danh sách | Danh sách biến thể, ma trận size × màu ở trang chi tiết | 1 | `VariantPicker`, `variant-selection.ts`, `size-order.ts` + test | ✅ |
 | G0.06 Stack, queue | Hàng đợi waiting room cho drop (FIFO) | 2 | Design doc drop | ⚪ |
 | G0.07 Hash map, set | Gộp giỏ khách vãng lai vào giỏ tài khoản theo `variantId` trong O(n) | 1 | `Cart.merge` (`cart/domain/model`) + test | ⚪ |
 | G0.08 Cây, BST | Cây danh mục (giày → chạy bộ → trail); B-tree là nền của index PostgreSQL | 1 | `categories.parent_id` | ⚪ |

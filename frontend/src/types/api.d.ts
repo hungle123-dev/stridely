@@ -17,6 +17,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/categories": {
         parameters: {
             query?: never;
@@ -64,6 +80,29 @@ export interface components {
             priceFrom: components["schemas"]["MoneyResponse"];
             inStock: boolean;
         };
+        ProductDetailResponse: {
+            slug: string;
+            name: string;
+            description: string;
+            gender: string;
+            category: components["schemas"]["ProductCategoryResponse"];
+            priceFrom: components["schemas"]["MoneyResponse"];
+            images: components["schemas"]["ProductImageResponse"][];
+            variants: components["schemas"]["ProductVariantResponse"][];
+        };
+        ProductImageResponse: {
+            url: string;
+            color: string | null;
+        };
+        ProductVariantResponse: {
+            /** Format: uuid */
+            id: string;
+            sku: string;
+            size: string;
+            color: string;
+            price: components["schemas"]["MoneyResponse"];
+            inStock: boolean;
+        };
         CategoryResponse: {
             slug: string;
             name: string;
@@ -105,6 +144,28 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["PageResponseProductSummaryResponse"];
+                };
+            };
+        };
+    };
+    detail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ProductDetailResponse"];
                 };
             };
         };
