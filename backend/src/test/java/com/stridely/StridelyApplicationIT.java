@@ -35,12 +35,25 @@ class StridelyApplicationIT {
     }
 
     @Test
+    void products_endpoint_answers_on_empty_database() {
+        assertThat(mvc.get().uri("/api/v1/products"))
+                .hasStatusOk()
+                .bodyJson()
+                .isEqualTo("{\"items\":[],\"page\":0,\"limit\":20,\"totalItems\":0,\"totalPages\":0}");
+    }
+
+    @Test
     void openapi_spec_is_published_for_frontend_type_generation() {
         assertThat(mvc.get().uri("/v3/api-docs"))
                 .hasStatusOk()
                 .bodyJson()
                 .extractingPath("$.paths['/api/v1/categories']")
                 .isNotNull();
+        assertThat(mvc.get().uri("/v3/api-docs"))
+                .bodyJson()
+                .extractingPath("$.paths['/api/v1/products'].get.parameters[*].name")
+                .asArray()
+                .contains("category", "size", "color", "minPrice", "maxPrice", "q", "sort", "page", "limit");
     }
 
     @Test

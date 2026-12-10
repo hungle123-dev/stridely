@@ -1,6 +1,6 @@
 package com.stridely.catalog.application.service;
 
-import com.stridely.catalog.application.port.in.ListCategoriesQuery;
+import com.stridely.catalog.application.port.in.FindCategoriesQuery;
 import com.stridely.catalog.application.port.out.CategoryViewPort;
 import com.stridely.catalog.application.port.out.CategoryViewPort.CategoryRow;
 import com.stridely.catalog.application.view.CategoryNodeView;
@@ -14,7 +14,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @ReadOnlyUseCase
-class ListCategoriesService implements ListCategoriesQuery {
+class FindCategoriesService implements FindCategoriesQuery {
 
     /** Sắp theo tiếng Việt: "Áo thun" đứng trước "Quần short" (so mã ký tự thì ngược lại). */
     private static final Comparator<CategoryRow> BY_NAME =
@@ -22,7 +22,7 @@ class ListCategoriesService implements ListCategoriesQuery {
 
     private final CategoryViewPort categories;
 
-    ListCategoriesService(CategoryViewPort categories) {
+    FindCategoriesService(CategoryViewPort categories) {
         this.categories = categories;
     }
 

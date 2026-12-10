@@ -1,5 +1,7 @@
 package com.stridely;
 
+import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.Architectures.onionArchitecture;
@@ -22,8 +24,11 @@ class HexagonalArchitectureTests {
             .adapter("events", "..adapter.in.event..")
             .adapter("persistence", "..adapter.out.persistence..")
             .adapter("acl", "..adapter.out.catalog..", "..adapter.out.cart..", "..adapter.out.users..")
-            // Lớp/adapter chưa có ở bản 0 (domain của catalog, events, acl) vẫn hợp lệ
-            .withOptionalLayers(true);
+            // Lớp/adapter chưa có (events, acl) vẫn hợp lệ
+            .withOptionalLayers(true)
+            // config là nơi lắp ráp (composition root): được dùng mọi tầng, ví dụ GlobalExceptionHandler
+            // dùng InvalidRequestException của shared.adapter.in.web
+            .ignoreDependency(resideInAPackage("com.stridely.config.."), alwaysTrue());
 
     @ArchTest
     static final ArchRule domain_is_pure = noClasses()
@@ -49,6 +54,12 @@ class HexagonalArchitectureTests {
             .notBePublic();
 
     @ArchTest
-    static final ArchRule adapters_are_hidden =
-            classes().that().resideInAPackage("..adapter..").should().notBePublic();
+    static final ArchRule adapters_are_hidden = classes()
+            .that()
+            .resideInAPackage("..adapter..")
+            // Ngoại lệ: helper web dùng chung của shared kernel (PageResponse, MoneyResponse...) phải public
+            .and()
+            .resideOutsideOfPackage("com.stridely.shared..")
+            .should()
+            .notBePublic();
 }

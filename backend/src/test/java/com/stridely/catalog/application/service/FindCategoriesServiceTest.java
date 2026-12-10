@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /** Tầng application: port out thay bằng fake (lambda), không Spring, không database. */
-class ListCategoriesServiceTest {
+class FindCategoriesServiceTest {
 
     private static final UUID SHOES = UUID.randomUUID();
     private static final UUID APPAREL = UUID.randomUUID();
@@ -24,7 +24,7 @@ class ListCategoriesServiceTest {
                 new CategoryRow(UUID.randomUUID(), SHOES, "basketball", "Giày bóng rổ"),
                 new CategoryRow(SHOES, null, "shoes", "Giày"),
                 new CategoryRow(UUID.randomUUID(), APPAREL, "t-shirts", "Áo thun"));
-        var service = new ListCategoriesService(() -> rows);
+        var service = new FindCategoriesService(() -> rows);
 
         var tree = service.tree();
 
@@ -40,7 +40,7 @@ class ListCategoriesServiceTest {
                 new CategoryRow(UUID.randomUUID(), null, "shorts", "Quần short"),
                 new CategoryRow(UUID.randomUUID(), null, "t-shirts", "Áo thun"),
                 new CategoryRow(UUID.randomUUID(), null, "shoes", "Giày"));
-        var service = new ListCategoriesService(() -> rows);
+        var service = new FindCategoriesService(() -> rows);
 
         assertThat(service.tree()).extracting(CategoryNodeView::name).containsExactly("Áo thun", "Giày", "Quần short");
     }
@@ -48,7 +48,7 @@ class ListCategoriesServiceTest {
     @Test
     @DisplayName("không có danh mục thì trả danh sách rỗng")
     void empty_when_no_categories() {
-        var service = new ListCategoriesService(List::of);
+        var service = new FindCategoriesService(List::of);
 
         assertThat(service.tree()).isEmpty();
     }
