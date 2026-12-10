@@ -1,0 +1,246 @@
+# API: Stridely (bản 1)
+
+| | |
+|---|---|
+| Trạng thái | Bản nháp |
+| Ngày | 2026-12-10 |
+| Liên quan | [PRD](prd.md) · [ERD](erd.md) · [architecture.md](architecture.md) mục 5.1 |
+
+Tài liệu này là **hợp đồng** giữa frontend và backend, viết trước khi code. Khi backend chạy, nguồn sự thật chuyển sang OpenAPI sinh tự động (`/v3/api-docs`, Swagger UI ở `/swagger-ui.html`); tài liệu này giữ phần quy ước và lý do. Kiến thức nền: G4.01, G4.02.
+
+---
+
+## 1. Quy ước
+
+| Chủ đề | Quy ước | Vì sao |
+|---|---|---|
+| Tiền tố | `/api/v1` | Có version từ ngày đầu; thêm sau là thay đổi phá vỡ (G4.01 mục 9) |
+| URL | Danh từ số nhiều, chữ thường, gạch ngang: `/products`, `/order-items` | Method đã nói hành động |
+| Hành động ngoài CRUD | Biến thành tài nguyên con: `POST /orders/{code}/cancellation` | Không cho `PATCH status` đi vòng luật nghiệp vụ (G4.01 mục 13) |
+| Định dạng | JSON, `camelCase` | Frontend dùng thẳng |
+| Thời gian | ISO-8601 UTC có `Z`: `"2026-12-10T08:30:00Z"` | Không mơ hồ múi giờ; frontend tự đổi sang giờ Việt Nam |
+| Tiền | `{"amount": "1250000", "currency": "VND"}`, `amount` là chuỗi | Tránh JavaScript đọc thành số thực; thống nhất nếu sau này có USD |
+| ID công khai | Sản phẩm dùng `slug`, đơn hàng dùng `code` (`STR-20261210-0001`) | URL đẹp; không lộ số lượng đơn qua ID tăng dần |
+| Enum | Chuỗi in hoa: `"PENDING"` | Frontend phải chịu được giá trị lạ (có thể thêm enum mới) |
+| Trường không có giá trị | Bỏ hẳn trường khỏi JSON | Nhất quán, frontend chỉ cần kiểm `undefined` |
+| Tham số lạ | Trả `400` | Lỗi chính tả của client lộ ra ngay |
+
+### 1.1. Xác thực
+
+- `Authorization: Bearer <accessToken>` cho mọi endpoint cần đăng nhập. Access token sống 15 phút, frontend chỉ giữ trong bộ nhớ.
+- Refresh token **không** nằm trong body: backend đặt cookie `stridely_rt` (`HttpOnly; Secure; SameSite=Strict; Path=/api/v1/auth`, 7 ngày). Chỉ `/auth/refresh` và `/auth/logout` đọc cookie này; hai endpoint đó kiểm thêm header `Origin` ([ADR-0003](adr/0003-token-storage.md)).
+- Refresh token xoay vòng mỗi lần dùng; dùng lại token cũ (sau 10 giây ân hạn) → thu hồi cả họ token, trả `401`.
+- Endpoint `/api/v1/admin/**` yêu cầu vai trò `ADMIN`.
+- Chưa đăng nhập → `401`; đăng nhập nhưng không đủ quyền → `403`.
+
+### 1.2. Phân trang
+
+Dùng **offset** (`page`, `limit`) cho bản 1.
+
+```
+GET /api/v1/products?page=0&limit=20
+```
+
+```json
+{
+  "items": [ ... ],
+  "page": 0,
+  "limit": 20,
+  "totalItems": 137,
+  "totalPages": 7
+}
+```
+
+- `limit` mặc định 20, tối đa 100; lớn hơn → `400`.
+- Đã cân nhắc **cursor** (G4.01 mục 8.3): đúng hơn khi dữ liệu thay đổi liên tục và nhanh ở trang sâu. Loại cho bản 1 vì: danh mục sản phẩm ít thay đổi, giao diện cửa hàng cần hiện "trang 3/7" và nhảy trang, số sản phẩm nhỏ (≤ 10.000). Xem lại nếu NFR-02 không đạt ở trang sâu.
+
+### 1.3. Lỗi: Problem Details (RFC 9457)
+
+Mọi lỗi trả `Content-Type: application/problem+json`:
+
+```json
+{
+  "type": "https://stridely.dev/problems/out-of-stock",
+  "title": "Sản phẩm không đủ hàng",
+  "status": 409,
+  "detail": "Biến thể AR-BLK-42 chỉ còn 1, yêu cầu 2.",
+  "instance": "/api/v1/orders",
+  "requestId": "6f1c2a9e",
+  "items": [ { "sku": "AR-BLK-42", "available": 1, "requested": 2 } ]
+}
+```
+
+Lỗi `422 validation-error` có thêm `errors`, mỗi phần tử ứng với một trường (tên trường khớp body request) để frontend hiện lỗi dưới đúng ô:
+
+```json
+{
+  "type": "https://stridely.dev/problems/validation-error",
+  "title": "Dữ liệu không hợp lệ",
+  "status": 422,
+  "instance": "/api/v1/auth/register",
+  "requestId": "a41d07c3",
+  "errors": [
+    { "field": "password", "code": "too-short", "message": "Mật khẩu phải có ít nhất 8 ký tự." }
+  ]
+}
+```
+
+| Status | Khi nào | Ví dụ |
+|---|---|---|
+| `400` | Request sai **hình dạng**: thiếu trường, sai kiểu, JSON hỏng, tham số lạ | `quantity: "abc"` |
+| `401` | Chưa đăng nhập hoặc token hết hạn | |
+| `403` | Không đủ quyền | Khách gọi API admin |
+| `404` | Không tìm thấy | `GET /products/khong-ton-tai` |
+| `429` | Gửi quá nhiều lần trong thời gian ngắn | Đăng nhập sai 5 lần trong 15 phút (`login-locked`) |
+| `409` | Xung đột **trạng thái** | Hết hàng, đơn đã giao không hủy được, email đã dùng |
+| `422` | Hình dạng đúng nhưng **giá trị** không hợp lệ | Mật khẩu < 8 ký tự, số lượng ≤ 0 |
+| `500` | Lỗi bất ngờ phía server | Chỉ có câu chung chung + `requestId`, không có stack trace |
+
+Frontend rẽ nhánh theo `type`, không theo `detail` (câu chữ có thể đổi).
+
+Danh sách `type` bản 1: `validation-error`, `invalid-input`, `unauthorized`, `forbidden`, `not-found`, `email-already-used`, `invalid-credentials`, `login-locked`, `out-of-stock`, `cart-empty`, `invalid-order-transition`, `sku-already-exists`, `idempotency-key-reused`, `internal-error` (500).
+
+### 1.4. Gửi lại an toàn (idempotency)
+
+- `GET`, `PUT`, `DELETE` vốn idempotent.
+- `POST /api/v1/orders` **bắt buộc** header `Idempotency-Key` (UUID do frontend sinh mỗi lần bấm "Đặt hàng"). Gửi lại cùng key và cùng nội dung → trả lại **đúng đơn đã tạo** với `201`, không tạo đơn mới. Cùng key nhưng khác nội dung → `422 idempotency-key-reused`.
+- Vì sao: mạng chập chờn, người dùng bấm hai lần, hoặc frontend tự thử lại sau timeout đều có thể tạo hai đơn và trừ kho hai lần (G4.01 mục 4.3, G4.12).
+- Bản 1 lưu key trong cột `orders.idempotency_key` (unique theo user), không cần bảng riêng.
+
+---
+
+## 2. Endpoint bản 1
+
+Ký hiệu quyền: 🌐 ai cũng gọi được · 👤 cần đăng nhập · 🔑 cần `ADMIN` · 🍪 dùng cookie refresh, không cần `Authorization`.
+
+### 2.1. Auth và tài khoản (US-03)
+
+| Method | Path | Quyền | Mô tả | Thành công | Lỗi chính |
+|---|---|---|---|---|---|
+| POST | `/auth/register` | 🌐 | Đăng ký | `201` + `AuthResponse` + cookie | `409 email-already-used`, `422` |
+| POST | `/auth/login` | 🌐 | Đăng nhập | `200` + `AuthResponse` + cookie | `401 invalid-credentials`, `429 login-locked` |
+| POST | `/auth/refresh` | 🍪 | Dùng cookie refresh lấy access token mới; cookie được xoay | `200` + `AuthResponse` + cookie mới | `401`, `403` (Origin lạ) |
+| POST | `/auth/logout` | 🍪 | Thu hồi họ refresh token, xóa cookie (`Max-Age=0`) | `204` | `403` (Origin lạ) |
+| GET | `/me` | 👤 | Thông tin tài khoản | `200` | |
+| GET | `/me/addresses` | 👤 | Danh sách địa chỉ | `200` | |
+| POST | `/me/addresses` | 👤 | Thêm địa chỉ | `201` | `422` |
+| PUT | `/me/addresses/{id}` | 👤 | Sửa địa chỉ | `200` | `404` |
+| DELETE | `/me/addresses/{id}` | 👤 | Xóa địa chỉ | `204` | `404` |
+
+`AuthResponse`:
+
+```json
+{
+  "accessToken": "eyJhbGciOi...",
+  "expiresIn": 900,
+  "user": { "id": "5f0c...", "email": "an@example.com", "fullName": "Nguyễn An", "role": "CUSTOMER" }
+}
+```
+
+### 2.2. Catalog (US-01, US-02)
+
+| Method | Path | Quyền | Mô tả |
+|---|---|---|---|
+| GET | `/categories` | 🌐 | Cây danh mục |
+| GET | `/products` | 🌐 | Danh sách có lọc, sắp xếp, phân trang |
+| GET | `/products/{slug}` | 🌐 | Chi tiết, kèm biến thể và ảnh |
+
+Tham số của `GET /products`:
+
+| Tham số | Ví dụ | Ghi chú |
+|---|---|---|
+| `category` | `running` | slug danh mục, gồm cả danh mục con |
+| `gender` | `MEN` | |
+| `size` | `42` | cỡ giày; chỉ trả sản phẩm còn ít nhất một biến thể size này còn hàng |
+| `color` | `black` | |
+| `minPrice`, `maxPrice` | `1000000` | VND |
+| `q` | `runner` | tìm theo tên |
+| `sort` | `newest`, `price_asc`, `price_desc` | chỉ nhận giá trị trong danh sách này |
+| `page`, `limit` | `0`, `20` | |
+
+Response rút gọn của `GET /products/air-runner`:
+
+```json
+{
+  "slug": "air-runner",
+  "name": "Air Runner",
+  "description": "...",
+  "gender": "UNISEX",
+  "category": { "slug": "running", "name": "Giày chạy bộ" },
+  "priceFrom": { "amount": "1890000", "currency": "VND" },
+  "images": [ { "url": "https://...", "color": "black" } ],
+  "variants": [
+    { "id": "0b6f1c2e-...", "sku": "AR-BLK-41", "size": "41", "color": "black",
+      "price": { "amount": "1890000", "currency": "VND" }, "inStock": true },
+    { "id": "7d2a9e41-...", "sku": "AR-BLK-42", "size": "42", "color": "black",
+      "price": { "amount": "1890000", "currency": "VND" }, "inStock": false }
+  ]
+}
+```
+
+Khách chỉ thấy `inStock` (còn hay hết), không thấy số tồn kho chính xác: đây là thông tin kinh doanh.
+
+### 2.3. Giỏ hàng (US-04)
+
+| Method | Path | Quyền | Mô tả | Lỗi chính |
+|---|---|---|---|---|
+| GET | `/cart` | 👤 | Xem giỏ, kèm tạm tính | |
+| PUT | `/cart/items/{variantId}` | 👤 | Đặt số lượng (body `{"quantity": 2}`) | `404`, `409 out-of-stock`, `422` |
+| DELETE | `/cart/items/{variantId}` | 👤 | Xóa một dòng | |
+| POST | `/cart/merge` | 👤 | Gộp giỏ tạm (lưu ở trình duyệt khi chưa đăng nhập) vào giỏ tài khoản | |
+
+Dùng `PUT` với số lượng tuyệt đối thay vì `POST` "thêm 1": gửi lại nhiều lần vẫn cho cùng kết quả.
+
+### 2.4. Đơn hàng (US-05, US-06)
+
+| Method | Path | Quyền | Mô tả | Thành công | Lỗi chính |
+|---|---|---|---|---|---|
+| POST | `/orders` | 👤 | Đặt hàng từ giỏ (header `Idempotency-Key`) | `201` + `Location` | `409 out-of-stock`, `409 cart-empty`, `422` |
+| GET | `/orders` | 👤 | Đơn của tôi, mới nhất trước | `200` | |
+| GET | `/orders/{code}` | 👤 | Chi tiết một đơn của tôi | `200` | `404` (cả khi đơn là của người khác) |
+| POST | `/orders/{code}/cancellation` | 👤 | Hủy đơn `PENDING` | `200` | `409 invalid-order-transition` |
+
+Body của `POST /orders`: `{"addressId": 5, "note": "Giao giờ hành chính"}`. Hàng lấy từ giỏ trên server, không lấy từ body: giá và số lượng không tin vào client.
+
+Đơn của người khác trả `404` chứ không phải `403`, để không lộ là đơn đó tồn tại.
+
+### 2.5. Admin (US-07, US-08)
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/admin/products` | Danh sách, gồm cả `DRAFT`, `HIDDEN` |
+| POST | `/admin/products` | Tạo sản phẩm |
+| PUT | `/admin/products/{id}` | Sửa thông tin |
+| POST | `/admin/products/{id}/variants` | Thêm biến thể (`409 sku-already-exists`) |
+| PUT | `/admin/variants/{id}` | Sửa giá (optimistic locking bằng `version`; lệch → `409`) |
+| POST | `/admin/variants/{id}/stock-adjustments` | Nhập kho hoặc điều chỉnh (body `{"delta": 20, "reason": "restock"}`); aggregate `StockItem` |
+| POST | `/admin/products/{id}/images` | Tải ảnh lên (multipart) |
+| DELETE | `/admin/images/{id}` | Xóa ảnh |
+| GET | `/admin/orders?status=PENDING` | Danh sách đơn, lọc theo trạng thái |
+| GET | `/admin/orders/{code}` | Chi tiết, kèm lịch sử trạng thái |
+| POST | `/admin/orders/{code}/status-changes` | Đổi trạng thái (body `{"to": "CONFIRMED"}`); sai luật → `409 invalid-order-transition` |
+
+Tất cả 🔑.
+
+---
+
+## 3. Test case mức API (viết trước khi code)
+
+Dùng `@WebMvcTest` cho hình dạng và mã lỗi; `@SpringBootTest` + Testcontainers cho các case cần database thật (đánh dấu IT).
+
+| # | Given | When | Then |
+|---|---|---|---|
+| 1 | — | `GET /products?limit=1000` | `400`, `application/problem+json` |
+| 2 | — | `GET /products?sort=abc` | `400` |
+| 3 | Sản phẩm có biến thể size 42 hết hàng, size 41 còn | `GET /products?size=42` | Sản phẩm không có trong kết quả |
+| 4 | — | `GET /products/khong-co` | `404`, `type` kết thúc bằng `/not-found` |
+| 5 | Chưa đăng nhập | `GET /cart` | `401` |
+| 6 | Đăng nhập là khách | `GET /admin/orders` | `403` |
+| 7 | Tồn kho 1 | `PUT /cart/items/{id}` với `quantity: 2` | `409 out-of-stock`, giỏ không đổi |
+| 8 (IT) | Giỏ hợp lệ | `POST /orders` hai lần cùng `Idempotency-Key` | Cả hai `201` cùng `code`; database có 1 đơn; tồn kho chỉ trừ một lần |
+| 9 (IT) | Tồn kho 10, 50 người cùng đặt 1 đôi | `POST /orders` đồng thời | Đúng 10 đơn `201`, 40 `409 out-of-stock`, tồn kho = 0 (NFR-01) |
+| 10 | Đơn `DELIVERED` | Admin đổi sang `PENDING` | `409 invalid-order-transition` |
+| 11 | Đơn của user A | User B `GET /orders/{code}` | `404` |
+| 12 | Service ném `NullPointerException` | Bất kỳ request | `500`, body có `requestId`, không có tên class Java |
+| 13 | — | Body `{"quantity": "abc"}` | `400` |
+| 14 | — | Body `{"quantity": 0}` | `422` |

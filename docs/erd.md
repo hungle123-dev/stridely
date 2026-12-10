@@ -1,0 +1,230 @@
+# ERD: Stridely (bản 1)
+
+| | |
+|---|---|
+| Trạng thái | Bản nháp |
+| Ngày | 2026-12-10 |
+| Liên quan | [PRD](prd.md) · [architecture.md](architecture.md) mục 4.1–4.2 (bounded context, aggregate) · [glossary.md](glossary.md) |
+
+Bảng được nhóm theo **bounded context** (module) sở hữu nó. Mỗi aggregate root ứng với một bảng gốc, entity con nằm ở bảng con của cùng module.
+
+## Sơ đồ
+
+Nét liền: khóa ngoại thật, **trong cùng module**. Nét đứt: chỉ lưu ID, **không có khóa ngoại** vì khác module (quyết định 2).
+
+```mermaid
+erDiagram
+    %% ── users ──
+    users ||--o{ addresses : "có"
+    users ||--o{ refresh_tokens : "có"
+
+    %% ── catalog ──
+    categories ||--o{ categories : "cha của"
+    categories ||--o{ products : "chứa"
+    products ||--o{ product_images : "có"
+    products ||--o{ product_variants : "có"
+    product_variants ||--|| stock_items : "tồn kho"
+
+    %% ── cart ──
+    carts ||--o{ cart_items : "gồm"
+
+    %% ── orders ──
+    orders ||--o{ order_items : "gồm"
+    orders ||--o{ order_status_history : "ghi lại"
+
+    %% ── tham chiếu chéo module: chỉ ID ──
+    users ||..o| carts : "user_id"
+    users ||..o{ orders : "user_id"
+    product_variants ||..o{ cart_items : "variant_id"
+    product_variants ||..o{ order_items : "variant_id"
+
+    users {
+        uuid id PK
+        varchar email UK "chữ thường"
+        varchar password_hash
+        varchar full_name
+        varchar role "CUSTOMER | ADMIN"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    addresses {
+        bigint id PK
+        uuid user_id FK
+        varchar receiver_name
+        varchar phone
+        varchar line
+        varchar ward
+        varchar district
+        varchar province
+        boolean is_default
+    }
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK
+        uuid family_id "các token xoay từ một lần đăng nhập"
+        char token_hash UK "SHA-256, không lưu nguyên văn"
+        timestamptz expires_at
+        timestamptz used_at "null = chưa dùng"
+        timestamptz revoked_at
+        timestamptz created_at
+    }
+    categories {
+        uuid id PK
+        uuid parent_id FK "null = danh mục gốc"
+        varchar name
+        varchar slug UK
+        bigint version
+    }
+    products {
+        uuid id PK
+        uuid category_id FK
+        varchar name
+        varchar slug UK
+        text description
+        varchar gender "MEN | WOMEN | UNISEX | KIDS"
+        varchar status "DRAFT | ACTIVE | HIDDEN"
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    product_images {
+        bigint id PK
+        uuid product_id FK
+        varchar url
+        varchar color "ảnh theo màu, có thể null"
+        int sort_order
+    }
+    product_variants {
+        uuid id PK "VariantId: module khác tham chiếu"
+        uuid product_id FK
+        varchar sku UK
+        varchar size "40..46 hoặc S..XXL"
+        varchar color
+        bigint price "VND, CHECK > 0"
+    }
+    stock_items {
+        uuid variant_id PK,FK "aggregate StockItem"
+        int on_hand "CHECK on_hand >= 0"
+        bigint version "optimistic locking"
+        timestamptz updated_at
+    }
+    carts {
+        uuid id PK
+        uuid user_id UK "không FK: khác module"
+        bigint version
+        timestamptz updated_at
+    }
+    cart_items {
+        bigint id PK
+        uuid cart_id FK
+        uuid variant_id "không FK: khác module"
+        int quantity "CHECK 1..10"
+    }
+    orders {
+        uuid id PK
+        varchar code UK "STR-20261210-0001"
+        uuid user_id "không FK: khác module"
+        uuid idempotency_key "UNIQUE (user_id, idempotency_key)"
+        varchar status "PENDING | CONFIRMED | SHIPPING | DELIVERED | CANCELLED"
+        bigint subtotal
+        bigint shipping_fee
+        bigint total
+        varchar ship_receiver_name "bản chụp lúc đặt"
+        varchar ship_phone
+        varchar ship_address
+        bigint version
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    order_items {
+        bigint id PK
+        uuid order_id FK
+        uuid variant_id "không FK: khác module"
+        varchar product_name "bản chụp lúc đặt"
+        varchar sku
+        varchar size
+        varchar color
+        bigint unit_price "giá lúc đặt"
+        int quantity
+    }
+    order_status_history {
+        bigint id PK
+        uuid order_id FK
+        varchar from_status
+        varchar to_status
+        uuid changed_by "không FK: khác module"
+        timestamptz changed_at
+    }
+```
+
+## Bảng theo module và aggregate
+
+| Module | Aggregate root → bảng gốc | Entity con → bảng con |
+|---|---|---|
+| `users` | `User` → `users` | `Address` → `addresses` |
+| `users` | `RefreshTokenFamily` → `refresh_tokens` (các dòng cùng `family_id`) | — |
+| `catalog` | `Category` → `categories` | — |
+| `catalog` | `Product` → `products` | `ProductVariant` → `product_variants`, `ProductImage` → `product_images` |
+| `catalog` | `StockItem` → `stock_items` | — |
+| `cart` | `Cart` → `carts` | `CartItem` → `cart_items` |
+| `orders` | `Order` → `orders` | `OrderItem` → `order_items`, `OrderStatusChange` → `order_status_history` |
+
+Chỉ module sở hữu mới được đọc ghi bảng của mình. Module khác lấy dữ liệu qua API công khai (`CatalogApi`...).
+
+## Các quyết định thiết kế đáng chú ý
+
+1. **ID của aggregate root và của biến thể là `uuid`; entity con nội bộ dùng `bigint` tự tăng.**
+   - `uuid` sinh được ngay trong ứng dụng (`repository.nextIdentity()`), trước khi lưu. Nhờ vậy aggregate có ID từ lúc được tạo và có thể ghi domain event mang ID ngay.
+   - ID không đoán được, nên không lộ số lượng bản ghi.
+   - `product_variants.id` cũng là `uuid` vì module khác (`cart`, `orders`) tham chiếu tới nó qua `VariantId`.
+   - Entity con chỉ được truy cập qua root, nên ID nội bộ tự tăng là đủ.
+
+2. **Không có khóa ngoại giữa các module.** `cart_items.variant_id`, `orders.user_id`, `order_items.variant_id` chỉ lưu ID.
+   - Lý do: mỗi module sở hữu dữ liệu của mình, và sẵn đường tách thành service riêng (một khóa ngoại không đi qua được hai database).
+   - Giá phải trả: database không còn chặn "biến thể không tồn tại". Thay vào đó, ứng dụng kiểm qua `CatalogApi` lúc thêm vào giỏ và lúc đặt hàng.
+   - Biến thể không bao giờ bị xóa cứng, chỉ ẩn sản phẩm (`HIDDEN`). Nhờ vậy ID cũ trong giỏ và đơn vẫn tra được.
+
+3. **Tồn kho tách thành bảng `stock_items` (aggregate `StockItem`), không nằm trong `product_variants`.**
+   - Trừ kho size 42 chỉ khóa một dòng `stock_items`, không đụng tới `products` hay các biến thể khác.
+   - Admin sửa mô tả sản phẩm không tranh chấp với khách đang đặt hàng.
+   - Cả hai bảng cùng thuộc module `catalog`, nên truy vấn lọc "size 42 còn hàng" (US-01) vẫn được phép `JOIN` hai bảng ở phía đọc.
+
+4. **Chống bán vượt tồn kho (NFR-01)** có nhiều lớp:
+   - Aggregate `StockItem.reserve(q)` kiểm `onHand >= q`.
+   - Lưu với `@Version` (optimistic locking): hai giao dịch cùng đọc `on_hand = 1`, chỉ một giao dịch lưu được.
+   - `CHECK (on_hand >= 0)` ở database làm lưới an toàn cuối cùng.
+   - Cách xử lý xung đột (thử lại, hay chuyển sang `UPDATE ... WHERE on_hand >= :q` trong adapter) sẽ được quyết trong ADR ở US-05, kèm test đồng thời đo thật.
+
+5. **`orders` và `order_items` chép dữ liệu tại thời điểm đặt** (tên, giá, size, địa chỉ). Đây là `OrderItem` và `ShippingAddress` của context `orders`, khác với `Product` của `catalog` ([glossary.md](glossary.md)). Admin sửa giá hay khách đổi địa chỉ sau đó thì đơn cũ vẫn đúng (US-05). Đây là phi chuẩn hóa có chủ đích (G0.17).
+
+6. **Mỗi aggregate root có cột `version`** để optimistic locking: hai admin sửa cùng sản phẩm thì người lưu sau nhận `409` thay vì ghi đè im lặng.
+
+7. **Tiền lưu bằng `bigint` theo đơn vị đồng** (khớp value object `Money`), không dùng số thực.
+
+8. **`orders.idempotency_key`** (unique theo user) giúp bấm "Đặt hàng" hai lần không tạo hai đơn; xem [api.md](api.md) mục 1.4.
+
+9. **`order_status_history`** là entity con `OrderStatusChange` của aggregate `Order` (US-08).
+
+10. **`refresh_tokens` lưu hash, theo họ** ([ADR-0003](adr/0003-token-storage.md), G8.02 mục 7). Dùng lại token đã dùng → thu hồi mọi dòng cùng `family_id`. Dòng hết hạn được dọn định kỳ.
+
+## Index dự kiến
+
+| Bảng | Index | Phục vụ |
+|---|---|---|
+| products | `(category_id, status)` | Danh sách theo danh mục |
+| products | `slug` (unique) | URL chi tiết sản phẩm |
+| product_variants | `(product_id)` | Lấy biến thể của sản phẩm |
+| product_variants | `(size)` + `stock_items` partial index `WHERE on_hand > 0` | Lọc theo size còn hàng |
+| orders | `(user_id, created_at DESC)` | Lịch sử đơn hàng |
+| cart_items | `(cart_id, variant_id)` (unique) | Một biến thể một dòng |
+| refresh_tokens | `token_hash` (unique), `(family_id)` | Tra token khi refresh; thu hồi cả họ |
+
+Index cho lọc size sẽ được chốt sau khi đo bằng `EXPLAIN ANALYZE` với dữ liệu seed (NFR-02).
+
+## Bản 2 sẽ thêm
+
+- `drops`, `drop_reservations`: Limited Drop, giữ hàng 10 phút
+- `payments`: giao dịch với cổng thanh toán
+- `processed_webhooks`: chống xử lý trùng webhook thanh toán
+- `event_publication`: bảng của Spring Modulith lưu domain/integration event (transactional outbox)

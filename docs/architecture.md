@@ -1,0 +1,582 @@
+# Kiến trúc: Stridely
+
+| | |
+|---|---|
+| Trạng thái | Bản nháp |
+| Ngày | 2026-12-10 |
+| Liên quan | [PRD](prd.md) · [ERD](erd.md) · [API](api.md) · [ADR](adr/README.md) · [Lộ trình hạ tầng](evolution.md) |
+
+Tài liệu này trả lời ba câu hỏi: hệ thống gồm những phần nào, source code được tổ chức ra sao, và các quy ước xuyên suốt (lỗi, cấu hình, transaction, log) được implement thế nào. Lý do của từng lựa chọn lớn nằm trong [ADR](adr/README.md).
+
+---
+
+## 1. C4 mức 1: Context
+
+```mermaid
+flowchart LR
+    customer["Khách hàng<br/>(trình duyệt, mobile web)"]
+    admin["Admin<br/>(người vận hành shop)"]
+    stridely["Stridely<br/>Website bán giày"]
+    images["Dịch vụ lưu ảnh<br/>(Cloudinary, bản 1)"]
+    payment["Cổng thanh toán sandbox<br/>(bản 2)"]
+
+    customer -- "xem, mua hàng" --> stridely
+    admin -- "quản lý sản phẩm, đơn" --> stridely
+    stridely -- "tải ảnh lên, lấy URL" --> images
+    stridely -. "tạo giao dịch, nhận webhook" .-> payment
+```
+
+## 2. C4 mức 2: Container
+
+```mermaid
+flowchart LR
+    browser["Trình duyệt"]
+    subgraph stridely["Stridely"]
+        web["Frontend<br/>Next.js, TypeScript<br/>SSR trang sản phẩm"]
+        api["Backend API<br/>Spring Boot, Java 25<br/>REST /api/v1"]
+        db[("PostgreSQL<br/>dữ liệu chính")]
+        redis[("Redis<br/>bản 2: giữ hàng, rate limit")]
+    end
+    browser -- "① tải trang (HTML)" --> web
+    web -- "① dữ liệu công khai: sản phẩm, danh mục<br/>fetch phía server, không token" --> api
+    browser -- "② dữ liệu riêng: giỏ, đơn, địa chỉ, admin, đăng nhập<br/>JSON, Authorization: Bearer" --> api
+    api -- "JDBC (JPA)" --> db
+    api -. "bản 2" .-> redis
+```
+
+**Vì sao có hai đường tới backend?**
+
+| Đường | Ai gọi API | Chở gì | Token | Vì sao |
+|---|---|---|---|---|
+| ① Trình duyệt → Next.js → API | Server Next.js, lúc render | Dữ liệu **công khai**: sản phẩm, danh mục | Không | Trang có sẵn HTML: tải nhanh, tốt cho SEO |
+| ② Trình duyệt → API | Code React trong trình duyệt (TanStack Query) | Dữ liệu **riêng của người dùng** | `Bearer`, refresh qua cookie | Access token chỉ nằm trong bộ nhớ trình duyệt; server Next.js không biết người dùng là ai ([ADR-0003](adr/0003-token-storage.md)) |
+
+- Một loại dữ liệu chỉ đi **một** đường (mục 6.4).
+- Với backend, cả hai chỉ là HTTP client gọi cùng một REST API.
+- Lúc dev là hai origin (`localhost:3000`, `localhost:8080`) nên cần CORS. Khi deploy, Nginx gộp về một domain (`/api/*` → Spring, còn lại → Next.js), nên trình duyệt chỉ thấy một origin ([evolution.md](evolution.md) mục 2, giai đoạn A).
+- Nếu chuyển sang BFF (điều kiện ở ADR-0003), đường ② biến mất: mọi request đi qua Next.js.
+
+| Container | Trách nhiệm | Không làm |
+|---|---|---|
+| Frontend | Hiển thị, điều hướng, giữ giỏ hàng tạm khi chưa đăng nhập, gọi API | Không chứa luật nghiệp vụ (giá, tồn kho, trạng thái đơn) |
+| Backend API | **Nguồn sự thật duy nhất** cho mọi luật nghiệp vụ, xác thực, phân quyền | Không render HTML |
+| PostgreSQL | Lưu dữ liệu; ràng buộc cuối cùng (`CHECK on_hand >= 0`, `UNIQUE sku`) | — |
+
+Quy tắc quan trọng: **frontend có thể kiểm tra để báo lỗi sớm, nhưng backend luôn kiểm tra lại.** Ai cũng gọi được API bằng curl, bỏ qua giao diện.
+
+---
+
+## 3. Cấu trúc repo (monorepo)
+
+Một repo chứa cả frontend, backend và tài liệu. Với một người làm, cách này giúp một PR đổi API được cả hai phía cùng lúc, và CI chạy cả hai.
+
+```
+stridely/
+├── backend/                     Spring Boot (Maven)
+├── frontend/                    Next.js
+├── docs/
+│   ├── prd.md, erd.md, architecture.md, api.md, test-strategy.md
+│   ├── coding-conventions.md, glossary.md, evolution.md, knowledge-map.md
+│   ├── adr/                     0001-..., 0002-..., 0003-..., template.md
+│   └── design/                  design doc cho tính năng lớn (bản 2)
+├── .github/
+│   ├── workflows/               backend-ci.yml, frontend-ci.yml
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── ISSUE_TEMPLATE/story.yml
+├── .githooks/                   commit-msg, pre-push
+├── compose.yaml                 PostgreSQL (+ Redis ở bản 2) cho dev
+├── .env.example                 mọi biến môi trường, giá trị giả
+├── README.md, CONTRIBUTING.md, CHANGELOG.md
+```
+
+---
+
+## 4. Backend: kiến trúc và cấu trúc source code
+
+Ba lớp ý tưởng chồng lên nhau. Lý do chọn và phương án đã loại: [ADR-0001](adr/0001-modular-monolith-hexagonal-ddd.md).
+
+| Lớp | Trả lời câu hỏi | Kiến thức |
+|---|---|---|
+| **DDD chiến lược**: bounded context, context map | Chia hệ thống thành những phần nào, phần nào nói chuyện với phần nào | G3.09 mục 11, G3.08 |
+| **Hexagonal / Clean**: ports and adapters | Bên trong mỗi phần, mũi tên phụ thuộc đi hướng nào | G3.07 mục 3–5 |
+| **DDD chiến thuật**: aggregate, value object, domain event | Luật nghiệp vụ được viết thế nào | G3.09 mục 3–10, G0.03 |
+
+Quy ước viết code cho từng loại file: [coding-conventions.md](coding-conventions.md). Thuật ngữ: [glossary.md](glossary.md).
+
+### 4.1. DDD chiến lược: bounded context và context map
+
+Mỗi bounded context là **một module** (một package gốc), có ngôn ngữ, dữ liệu và luật riêng.
+
+```mermaid
+flowchart LR
+    users["users<br/>Tài khoản, địa chỉ"]
+    catalog["catalog<br/>Sản phẩm, biến thể, tồn kho"]
+    cart["cart<br/>Giỏ hàng"]
+    orders["orders<br/>Đơn hàng"]
+
+    cart -- "Customer/Supplier<br/>qua ACL" --> catalog
+    orders -- "qua ACL" --> catalog
+    orders -- "qua ACL" --> cart
+    orders -- "qua ACL" --> users
+```
+
+| Quan hệ | Kiểu (context map) | Cách làm |
+|---|---|---|
+| `orders` → `catalog`, `cart`, `users` | Customer/Supplier | `orders` định nghĩa **port** bằng ngôn ngữ của mình (`StockReservationPort`); adapter trong `orders` gọi **API công khai** của module kia và dịch dữ liệu: đó là **anti-corruption layer** (ACL) |
+| `cart` → `catalog` | Customer/Supplier | Tương tự: `cart` hỏi giá và tình trạng còn hàng qua `VariantCatalogPort` |
+| Mọi module → `shared` | Shared kernel | Chỉ vài kiểu ổn định: `Money`, `Quantity`, `AggregateRoot`, `DomainEvent`, `DomainException`, `@UseCase`, `Page`, và helper web `Problems`, `AuthenticatedUser` |
+
+Cùng một từ có thể mang nghĩa khác nhau ở mỗi context. Ví dụ "sản phẩm":
+- Ở `catalog`, đó là `Product`, có mô tả, ảnh, mọi biến thể.
+- Ở `orders`, đó là một `OrderItem`, chỉ giữ tên, SKU và giá **lúc đặt**.
+
+Vì vậy `orders` không dùng class `Product` của `catalog`; nó có mô hình riêng.
+
+### 4.2. DDD chiến thuật: aggregate của từng context
+
+Thiết kế aggregate **nhỏ**: chỉ gom những gì phải nhất quán ngay lập tức (G3.09 mục 4.3 luật 6).
+
+| Context | Aggregate root | Bên trong | Bất biến chính |
+|---|---|---|---|
+| `users` | `User` | `Address` | Email đúng định dạng; tối đa 10 địa chỉ; đúng một địa chỉ mặc định khi có địa chỉ |
+| `users` | `RefreshTokenFamily` | các token đã cấp | Mỗi lúc chỉ một token hợp lệ; dùng lại token cũ (quá 10 giây ân hạn) → thu hồi cả họ ([ADR-0003](adr/0003-token-storage.md)) |
+| `catalog` | `Category` | — | Không là cha của chính nó; slug hợp lệ |
+| `catalog` | `Product` | `ProductVariant`, `ProductImage` | SKU không trùng trong sản phẩm; chỉ `ACTIVE` khi có ≥ 1 biến thể và ≥ 1 ảnh; giá > 0 |
+| `catalog` | `StockItem` (một cho mỗi biến thể) | — | `onHand ≥ 0`; `reserve(q)` chỉ thành công khi đủ hàng |
+| `cart` | `Cart` | `CartItem` | Mỗi biến thể một dòng; số lượng 1–10; tối đa 20 dòng |
+| `orders` | `Order` | `OrderItem`, `OrderStatusChange` | Không rỗng; chuyển trạng thái đúng luật; tổng tiền = tổng dòng + phí ship; giá đã chốt không đổi |
+
+**Vì sao `StockItem` tách khỏi `Product`?** Nếu tồn kho nằm trong aggregate `Product`, mỗi lần trừ kho size 42 sẽ khóa **cả sản phẩm**: người mua size 41 cùng lúc phải chờ, và admin sửa mô tả cũng tranh chấp với khách đặt hàng. Tách `StockItem` ra thì mỗi biến thể là một đơn vị khóa riêng (G3.09 mục 6.2, G4.07). Cái giá: hai aggregate cần phối hợp khi tạo biến thể mới (tạo `StockItem` với số lượng 0).
+
+**Aggregate tham chiếu nhau bằng ID:** `Cart` giữ `VariantId`, `Order` giữ `UserId` và `VariantId`, không giữ object (G3.09 mục 7.2).
+
+### 4.3. Toàn cảnh source code
+
+```
+backend/src/main/java/com/stridely/
+├── StridelyApplication.java
+├── shared/                             SHARED KERNEL: nhỏ, ổn định, ít thay đổi
+│   ├── domain/                         AggregateRoot, DomainEvent, DomainException, Money, Quantity
+│   ├── application/                    @UseCase, @ReadOnlyUseCase (annotation riêng), Page, PageRequest
+│   └── adapter/web/                    Problems (dựng ProblemDetail), AuthenticatedUser (người dùng đăng nhập)
+├── config/                             Security, Clock, Jackson, GlobalExceptionHandler, CorrelationIdFilter
+├── users/                              ┐
+├── catalog/                            │ mỗi module cùng một khuôn (mục 4.4)
+├── cart/                               │
+└── orders/                             ┘
+    (bản 2: drops/, payments/, notifications/)
+
+backend/src/test/java/com/stridely/
+├── ModularityTests.java                Spring Modulith: ranh giới giữa module
+├── HexagonalArchitectureTests.java     ArchUnit: luật bên trong module
+├── TestcontainersConfiguration.java
+└── orders/
+    ├── domain/model/OrderTest.java                     Java thuần
+    ├── application/service/PlaceOrderServiceTest.java  fake in-memory
+    ├── application/InMemoryOrderRepository.java        fake dùng chung cho test
+    ├── adapter/in/web/OrderControllerTest.java         @WebMvcTest
+    ├── adapter/out/persistence/OrderPersistenceAdapterIT.java  Testcontainers
+    └── OrdersModuleIT.java                             @ApplicationModuleTest
+```
+
+### 4.4. Bên trong một module: `orders/`
+
+```
+orders/
+├── OrdersApi.java                       CÔNG KHAI: interface cho module khác gọi (chỉ khi cần)
+├── OrderPlacedIntegrationEvent.java     CÔNG KHAI: sự kiện ra khỏi context (bản 2)
+│
+├── domain/                              ═══ LÕI: Java thuần, không Spring, không JPA ═══
+│   ├── model/
+│   │   ├── Order.java                   aggregate root
+│   │   ├── OrderItem.java               entity con, chỉ sửa qua Order
+│   │   ├── OrderStatusChange.java       entity con, lịch sử trạng thái
+│   │   ├── OrderId.java, OrderCode.java, IdempotencyKey.java    value object
+│   │   ├── OrderStatus.java             enum có hành vi
+│   │   ├── ShippingAddress.java                                 value object
+│   ├── event/
+│   │   ├── OrderEvent.java              sealed interface
+│   │   ├── OrderPlaced.java, OrderCancelled.java, OrderStatusChanged.java
+│   ├── exception/
+│   │   ├── OrderException.java          sealed, extends DomainException
+│   │   ├── EmptyOrderException.java, OutOfStockException.java,
+│   │   │   InvalidOrderTransitionException.java, OrderNotFoundException.java
+│   └── service/
+│       └── ShippingFeePolicy.java       domain service
+│
+├── application/                         ═══ ĐIỀU PHỐI: không chứa luật nghiệp vụ ═══
+│   ├── port/
+│   │   ├── in/                          driving port: adapter vào gọi
+│   │   │   ├── PlaceOrderUseCase.java, CancelOrderUseCase.java, ChangeOrderStatusUseCase.java
+│   │   │   └── FindOrdersQuery.java
+│   │   └── out/                         driven port: application gọi ra
+│   │       ├── OrderRepository.java     một repository cho mỗi aggregate root
+│   │       ├── OrderViewPort.java       phía đọc, trả thẳng View
+│   │       ├── StockReservationPort.java, CartPort.java, AddressPort.java
+│   ├── command/                         PlaceOrderCommand.java, CancelOrderCommand.java...
+│   ├── view/                            OrderView.java, OrderSummaryView.java, CartLine.java
+│   └── service/                         PlaceOrderService.java implements PlaceOrderUseCase...
+│
+└── adapter/
+    ├── in/
+    │   ├── web/                         OrderController, AdminOrderController,
+    │   │                                PlaceOrderRequest, OrderResponse, OrdersExceptionHandler
+    │   └── event/                       (bản 2) PaymentEventListener
+    └── out/
+        ├── persistence/                 OrderJpaEntity, OrderItemJpaEntity, OrderJpaRepository,
+        │                                OrderPersistenceMapper, OrderPersistenceAdapter, OrderViewAdapter
+        ├── catalog/                     CatalogStockAdapter     (ACL tới catalog)
+        ├── cart/                        CartAdapter             (ACL tới cart)
+        └── users/                       UsersAddressAdapter     (ACL tới users)
+```
+
+**Repository đặt ở `application/port/out`, không ở `domain`:** theo G3.07 mục 3.4, interface thuộc về bên dùng nó, mà chỉ application gọi repository. Domain vì vậy **thuần tính toán**, không có cả interface I/O. Nếu sau này một domain service bắt buộc phải đọc dữ liệu, chuyển repository của **riêng aggregate đó** vào `domain` và ghi lý do.
+
+**Mỗi module dùng đúng khuôn này**, kể cả module gần như CRUD (`users`, `cart`): nhất quán quan trọng hơn tiết kiệm vài file. Cái giá được ghi trong ADR-0001.
+
+### 4.5. Luật phụ thuộc
+
+```
+adapter.in ──► application.port.in ◄── application.service ──► domain
+                                              │                  ▲
+                                              ▼                  │
+                                    application.port.out ◄── adapter.out
+```
+
+| Package | Được import | Cấm import |
+|---|---|---|
+| `domain` | JDK, `shared.domain` | Spring, Jakarta (JPA, Validation), Jackson, Lombok, `application`, `adapter` |
+| `application` | `domain`, `shared`, `@UseCase`/`@ReadOnlyUseCase` | JPA, Spring MVC, `adapter` |
+| `adapter.in` | `application.port.in`, `command`, `view`, exception của `domain` (để ánh xạ lỗi), Spring MVC | `domain.model`, `application.service`, `adapter.out` |
+| `adapter.out` | `domain`, `application.port.out`, `view`, JPA, API công khai của module khác | `adapter.in`, `application.service`, package con của module khác |
+| Module khác | `orders.OrdersApi`, `orders.*IntegrationEvent` | Mọi package con của `orders` |
+
+**Kiểm bằng máy** (G3.07 mục 9):
+
+```java
+@AnalyzeClasses(packages = "com.stridely")
+class HexagonalArchitectureTests {
+
+  @ArchTest
+  static final ArchRule hexagonal = onionArchitecture()
+      .domainModels("..domain.model..", "..domain.event..", "..domain.exception..")
+      .domainServices("..domain.service..")
+      .applicationServices("..application..")
+      .adapter("web", "..adapter.in.web..")
+      .adapter("events", "..adapter.in.event..")
+      .adapter("persistence", "..adapter.out.persistence..")
+      .adapter("acl", "..adapter.out.catalog..", "..adapter.out.cart..", "..adapter.out.users..");
+
+  @ArchTest
+  static final ArchRule domain_is_pure = noClasses().that().resideInAPackage("..domain..")
+      .should().dependOnClassesThat().resideInAnyPackage(
+          "org.springframework..", "jakarta..", "com.fasterxml..", "lombok..");
+
+  @ArchTest
+  static final ArchRule services_are_hidden = classes().that().resideInAPackage("..application.service..")
+      .should().notBePublic();
+}
+
+class ModularityTests {
+  @Test void modules_respect_boundaries() {
+    ApplicationModules.of(StridelyApplication.class).verify();
+  }
+}
+```
+
+### 4.6. Đi theo một request: `POST /api/v1/orders`
+
+```
+adapter.in.web.OrderController
+  │  @Valid PlaceOrderRequest (hình dạng) → toCommand() → PlaceOrderCommand (bắt buộc, độ dài)
+  ▼
+application.port.in.PlaceOrderUseCase  ←implements─  application.service.PlaceOrderService   @UseCase → transaction mở
+  1. orderRepository.findByIdempotencyKey(...)   có rồi → trả id cũ
+  2. cartPort.itemsOf(buyer)                     → adapter.out.cart.CartAdapter → cart.CartApi
+  3. stockReservationPort.reserve(lines)         → adapter.out.catalog.CatalogStockAdapter → catalog.CatalogApi
+                                                    → StockItem.reserve(q) trong catalog (OutOfStock nếu thiếu)
+  4. addressPort.get(buyer, addressId)           → adapter.out.users.UsersAddressAdapter → users.UsersApi
+  5. Order.place(...)                            ← DOMAIN: kiểm bất biến, ghi sự kiện OrderPlaced
+  6. orderRepository.save(order)                 → adapter.out.persistence: map sang JPA, lưu, phát sự kiện
+  7. cartPort.clear(buyer)
+  ▼                                               transaction commit (hoặc rollback toàn bộ)
+OrderController → findOrdersQuery.byId(...) → OrderResponse.from(view) → 201 + Location
+Exception → OrdersExceptionHandler (switch trên sealed OrderException) → ProblemDetail
+```
+
+**Một transaction sửa ba aggregate** (`Order`, các `StockItem`, `Cart`) là **ngoại lệ có chủ đích** với luật "một transaction một aggregate" (G3.09 mục 4.3 luật 4, mục 7.3). Chấp nhận ở bản 1 vì cả ba nằm trong cùng một PostgreSQL, và khách cần thấy "đặt xong là đã trừ kho". Phương án nhất quán sau (Saga, G9.05) được ghi trong ADR-0001 để xem lại ở bản 2.
+
+---
+
+## 5. Quy ước xuyên suốt (cross-cutting)
+
+### 5.1. Xử lý lỗi (G4.01 mục 5–6, G4.03 mục 8)
+
+- **Domain không biết HTTP.** Mỗi module có cây lỗi `sealed`, gốc là `shared.domain.DomainException` (unchecked, để transaction rollback):
+
+```java
+public sealed abstract class OrderException extends DomainException
+    permits EmptyOrderException, OutOfStockException, InvalidOrderTransitionException, OrderNotFoundException { ... }
+```
+
+- **Mỗi module tự ánh xạ lỗi của mình** trong `adapter/in/web/<Module>ExceptionHandler`. `switch` trên kiểu `sealed` nên không cần `default`: thêm lỗi mới mà quên ánh xạ là lỗi biên dịch.
+
+```java
+@RestControllerAdvice(basePackageClasses = OrderController.class)
+class OrdersExceptionHandler {
+  @ExceptionHandler(OrderException.class)
+  ProblemDetail handle(OrderException e) {
+    return switch (e) {
+      case EmptyOrderException x               -> Problems.of(CONFLICT, "cart-empty", e);
+      case OutOfStockException x               -> Problems.of(CONFLICT, "out-of-stock", e);
+      case InvalidOrderTransitionException x   -> Problems.of(CONFLICT, "invalid-order-transition", e);
+      case OrderNotFoundException x            -> Problems.of(NOT_FOUND, "not-found", e);
+    };
+  }
+}
+```
+
+- `config/GlobalExceptionHandler extends ResponseEntityExceptionHandler` lo phần còn lại: lỗi validation (`400`), sai kiểu, `500`.
+- `400` sai hình dạng, `422` giá trị không hợp lệ, `409` xung đột trạng thái, `404` không thấy, `401` chưa đăng nhập, `403` không đủ quyền.
+- `500` chỉ có câu chung chung kèm `requestId`; stack trace chỉ nằm trong log. Client rẽ nhánh theo `type`, không theo `detail`.
+
+### 5.2. Transaction (G4.06, G4.03 mục 4)
+
+- Ranh giới transaction là **một use case**. Hai annotation riêng trong `shared.application`, là **chỗ duy nhất** tầng application chạm tới Spring:
+
+```java
+@Target(TYPE) @Retention(RUNTIME) @Documented
+@Component
+@Transactional
+public @interface UseCase {}
+
+@Target(TYPE) @Retention(RUNTIME) @Documented
+@Component
+@Transactional(readOnly = true)
+public @interface ReadOnlyUseCase {}
+```
+
+- Không gọi dịch vụ ngoài (upload ảnh, cổng thanh toán) bên trong transaction.
+- Domain event được phát **sau khi lưu**, trong cùng transaction; Spring Modulith lưu chúng vào event publication registry (outbox) để listener chạy sau commit.
+- `spring.jpa.open-in-view=false`.
+
+### 5.3. Cấu hình và secret (G6.03, G4.03 mục 9)
+
+- Cấu hình riêng của app gom vào `@ConfigurationProperties("stridely.*")` + `@Validated`: sai cấu hình thì app **không khởi động** (fail fast).
+- Profile: `dev` (máy cá nhân), `test` (Testcontainers tự cấp kết nối). Production chỉ khác ở biến môi trường.
+- Secret (mật khẩu DB, khóa JWT, khóa Cloudinary) **chỉ** đến từ biến môi trường. `.env.example` liệt kê đủ biến với giá trị giả; `.env` nằm trong `.gitignore`.
+- Biến riêng của app dùng tiền tố `STRIDELY_` (ví dụ `STRIDELY_JWT_SECRET`).
+
+### 5.4. Database (G4.08)
+
+- Schema chỉ đổi qua Flyway: `db/migration/V<số>__<mô_tả>.sql`, một file một thay đổi logic.
+- **Không bao giờ sửa migration đã merge vào `main`**; sửa bằng migration mới.
+- `spring.jpa.hibernate.ddl-auto=validate`: entity lệch schema thì app không khởi động.
+- Tiền lưu `BIGINT` (đơn vị đồng, VND không có phần lẻ).
+
+### 5.5. Log (G7.01)
+
+- Log có cấu trúc (JSON ở staging/production, dạng đọc được ở dev), qua SLF4J.
+- Mỗi request có `requestId` trong MDC, trả về qua header `X-Request-Id` và có trong body lỗi `500` để tra log.
+- Không bao giờ log: mật khẩu, JWT, số điện thoại/địa chỉ đầy đủ.
+- `WARN` cho lỗi nghiệp vụ bất thường, `ERROR` cho lỗi cần người xử lý; lỗi `4xx` thông thường không log `ERROR`.
+
+### 5.6. Thời gian
+
+- Application inject `Clock` và truyền `Instant now` xuống domain; domain không bao giờ gọi `Instant.now()` (G5.01 mục 11, G3.09 mục 8.1).
+- Lưu `TIMESTAMPTZ`, API trả ISO-8601 UTC có `Z`.
+
+### 5.7. Spring
+
+- Chỉ constructor injection, field `final`. Lombok chỉ dùng ở `adapter` và `config`, **cấm** trong `domain`.
+- Actuator chỉ lộ `health` (thêm `prometheus` ở bản 3).
+
+---
+
+## 6. Frontend: kiến trúc và cấu trúc source code
+
+Bộ Lessons không có phần frontend riêng; mục này dựa vào cách dự án Next.js thực tế làm (khuôn "feature folder" của [bulletproof-react](https://github.com/alan2207/bulletproof-react), quy ước App Router của Next.js) và nối với lesson ở chỗ có: G4.02 (kiểu sinh từ OpenAPI), G8.01, G8.02 (XSS, CSRF, token), G5.04 (E2E). Quy ước chi tiết từng file: [coding-conventions.md](coding-conventions.md) phần B (mục 9–16).
+
+### 6.1. Nguyên tắc
+
+| Nguyên tắc | Cụ thể | Tương ứng ở backend |
+|---|---|---|
+| Frontend **không giữ luật nghiệp vụ** | Giá, tồn kho, trạng thái đơn luôn lấy từ API; frontend chỉ kiểm để báo lỗi sớm | Backend là nguồn sự thật |
+| **`app/` chỉ định tuyến** | `page.tsx`, `layout.tsx` mỏng: lấy tham số, ghép component từ `features/` | Controller mỏng |
+| **Feature ≈ bounded context** | `features/catalog`, `cart`, `orders`, `auth`, `account`, `admin` | Module |
+| **Feature chỉ lộ `index.ts`** | Feature khác và `app/` chỉ import từ `@/features/cart`, không import file con | `*Api.java` công khai |
+| **Phụ thuộc một chiều, kiểm bằng máy** | `app → features → components, lib, types`; `eslint-plugin-boundaries` chạy trên CI | ArchUnit + Spring Modulith |
+| **Kiểu API sinh từ OpenAPI** | `types/api.d.ts` sinh bằng `openapi-typescript`; backend đổi API thì frontend lỗi lúc build | G4.02 |
+
+### 6.2. Cấu trúc thư mục
+
+```
+frontend/
+├── package.json, next.config.ts, tsconfig.json, eslint.config.mjs, vitest.config.ts
+├── playwright.config.ts
+├── e2e/                                    Playwright: hành trình chính, chạy với backend thật
+│   ├── checkout.spec.ts                    xem → giỏ → đặt hàng
+│   └── admin-order-status.spec.ts
+└── src/
+    ├── app/                                CHỈ định tuyến và ghép trang
+    │   ├── layout.tsx                      <Providers> (QueryClient, AuthProvider), Header, Footer
+    │   ├── providers.tsx                   'use client'
+    │   ├── page.tsx                        trang chủ (Server Component)
+    │   ├── error.tsx, not-found.tsx, loading.tsx
+    │   ├── (shop)/
+    │   │   ├── products/page.tsx                   /products?size=42 (US-01), Server Component
+    │   │   ├── products/[slug]/page.tsx            /products/air-runner (US-02), Server Component + `'use cache'`
+    │   │   ├── cart/page.tsx                       client (US-04)
+    │   │   └── checkout/page.tsx                   client, cần đăng nhập (US-05)
+    │   ├── (auth)/login/page.tsx, register/page.tsx
+    │   ├── (account)/
+    │   │   ├── layout.tsx                  <RequireAuth>: chưa đăng nhập → /login?next=...
+    │   │   ├── orders/page.tsx, orders/[code]/page.tsx   (US-06)
+    │   │   └── addresses/page.tsx
+    │   └── admin/
+    │       ├── layout.tsx                  <RequireAuth role="ADMIN">
+    │       ├── products/..., orders/...    (US-07, US-08)
+    │
+    ├── features/
+    │   ├── catalog/
+    │   │   ├── index.ts                    API công khai của feature
+    │   │   ├── api/
+    │   │   │   ├── get-products.ts         hàm fetch (dùng được cả ở server) + queryOptions
+    │   │   │   └── get-product.ts
+    │   │   ├── components/                 ProductCard, ProductGrid, SizePicker, FilterPanel
+    │   │   ├── lib/                        product-filters.ts: đọc/ghi bộ lọc trên URL (hàm thuần)
+    │   │   └── types.ts                    kiểu riêng của giao diện (nếu khác kiểu API)
+    │   ├── cart/
+    │   │   ├── index.ts
+    │   │   ├── api/                        get-cart.ts, set-item-quantity.ts, remove-item.ts, merge-cart.ts
+    │   │   ├── components/                 CartLine, CartSummary, AddToCartButton
+    │   │   ├── stores/guest-cart.store.ts  Zustand persist → localStorage (chỉ khi chưa đăng nhập)
+    │   │   ├── schemas/quantity.schema.ts  Zod
+    │   │   ├── lib/merge-guest-cart.ts     hàm thuần
+    │   │   └── hooks/use-cart.ts           một hook che hai nguồn: giỏ server hoặc giỏ tạm
+    │   ├── auth/
+    │   │   ├── index.ts
+    │   │   ├── api/                        login.ts, register.ts, refresh.ts, logout.ts
+    │   │   ├── stores/session.store.ts     access token + user, CHỈ trong bộ nhớ
+    │   │   ├── components/                 AuthProvider, RequireAuth, LoginForm, RegisterForm
+    │   │   └── schemas/                    login.schema.ts, register.schema.ts
+    │   ├── orders/                         api/ (place-order, get-orders, get-order, cancel-order), components/, schemas/
+    │   ├── account/                        địa chỉ giao hàng
+    │   └── admin/                          products/, orders/ (cùng khuôn api/components/schemas)
+    │
+    ├── components/
+    │   ├── ui/                             shadcn/ui (sinh bằng CLI, được sửa)
+    │   └── layout/                         Header, Footer, MiniCart
+    ├── lib/
+    │   ├── api-client.ts                   fetch wrapper: base URL, Bearer, refresh khi 401, ném ApiError
+    │   ├── api-error.ts                    class ApiError(problem): đọc Problem Details
+    │   ├── query-client.ts                 cấu hình TanStack Query (retry, staleTime)
+    │   ├── env.ts                          kiểm biến môi trường bằng Zod lúc khởi động
+    │   └── format.ts                       formatVnd, formatDateTime
+    ├── types/
+    │   └── api.d.ts                        SINH TỰ ĐỘNG từ OpenAPI, không sửa tay
+    └── test/
+        ├── msw/handlers.ts, server.ts      mock API cho test component
+        └── render.tsx                      render kèm providers
+```
+
+Đồng bộ kiểu với backend:
+
+```bash
+npm run gen:api     # openapi-typescript http://localhost:8080/v3/api-docs -o src/types/api.d.ts
+```
+
+CI chạy `gen:api` từ spec do backend xuất ra, rồi `git diff --exit-code`: nếu kiểu thay đổi mà chưa commit thì CI đỏ.
+
+### 6.3. Luật phụ thuộc
+
+| Từ | Được import | Không được import |
+|---|---|---|
+| `app/` | `features/*` (qua `index.ts`), `components/`, `lib/` | file con trong `features/x/...` |
+| `features/x` | chính nó, `features/y` qua `index.ts`, `components/`, `lib/`, `types/` | file con của `features/y`; `app/` |
+| `components/`, `lib/` | `lib/`, `types/` | `features/`, `app/` |
+| `types/api.d.ts` | — | (chỉ được dùng trong `features/*/api/` và `lib/`) |
+
+Kiểu API (`components['schemas']['OrderResponse']`) chỉ xuất hiện trong `api/`. Component nhận props có kiểu riêng của giao diện; nếu API đổi tên trường, chỉ sửa ở `api/`. Đây là phiên bản nhẹ của anti-corruption layer.
+
+### 6.4. Lấy dữ liệu và state
+
+| Loại dữ liệu | Ở đâu | Công cụ | Ví dụ |
+|---|---|---|---|
+| Công khai, cần SEO | **Server Component** | `'use cache'` + `cacheLife` (Next.js 16, Cache Components), hoặc lấy lúc có request trong `<Suspense>` | Danh sách, chi tiết sản phẩm, danh mục |
+| Riêng của người dùng | **Client Component** | TanStack Query | Giỏ, đơn hàng, địa chỉ, admin |
+| Trạng thái trên URL | URL search params | `useSearchParams`, `lib/product-filters.ts` | Bộ lọc size, màu, trang |
+| Giỏ của khách chưa đăng nhập | Client | Zustand `persist` → localStorage | `guest-cart.store.ts` |
+| Phiên đăng nhập | Client, **chỉ bộ nhớ** | Zustand (không persist) | `session.store.ts` |
+| Trạng thái form | Client | React Hook Form + Zod | Checkout, đăng nhập |
+
+Ba luật:
+- Dữ liệu từ server **chỉ** nằm trong TanStack Query (hoặc Server Component), không chép sang Zustand.
+- Không lấy cùng một dữ liệu bằng hai cách.
+- Sau khi ghi (mutation), `invalidateQueries` theo **query key** đặt tên tập trung (`cartKeys.all`, `orderKeys.detail(code)`).
+
+Trang sản phẩm là Server Component nhưng trạng thái tồn kho **không** được cache lâu: chi tiết sản phẩm `revalidate: 60`; nút "Thêm vào giỏ" vẫn để backend quyết định (`409 out-of-stock`).
+
+Next.js 16 bật **Cache Components**: dữ liệu mặc định lấy lúc có request, chỉ những gì gắn `'use cache'` mới được cache và dựng sẵn lúc build. Hệ quả:
+- Component lấy dữ liệu không cache phải nằm trong `<Suspense>`; phần còn lại của trang vẫn được dựng sẵn (Partial Prerender).
+- `next build` trên CI không cần backend chạy, miễn là không có hàm `'use cache'` nào gọi API lúc build.
+- Bản 0: menu danh mục lấy lúc có request. Dùng `'use cache'` cho danh mục, sản phẩm hay không sẽ chốt ở US-01, kèm đo đạc.
+
+### 6.5. Đăng nhập trên trình duyệt ([ADR-0003](adr/0003-token-storage.md))
+
+```mermaid
+sequenceDiagram
+    participant B as Trình duyệt (React)
+    participant A as API
+    B->>A: POST /auth/login {email, password}
+    A-->>B: 200 {accessToken, user} + Set-Cookie stridely_rt (HttpOnly, Path=/api/v1/auth)
+    Note over B: accessToken chỉ giữ trong session.store (bộ nhớ)
+    B->>A: GET /cart, Authorization: Bearer AT
+    A-->>B: 401 (AT hết hạn)
+    B->>A: POST /auth/refresh (cookie tự gửi, chỉ một lần dù nhiều request cùng 401)
+    A-->>B: 200 {accessToken mới} + cookie mới (xoay vòng)
+    B->>A: GET /cart lại với AT mới
+```
+
+- Tải lại trang: `AuthProvider` gọi `/auth/refresh` một lần; `401` → là khách.
+- Đăng nhập thành công: gộp giỏ tạm vào giỏ tài khoản (`POST /cart/merge`), xóa giỏ tạm (US-03, US-04).
+- **Không có `middleware.ts` chặn trang theo đăng nhập**: cookie refresh chỉ gửi tới `/api/v1/auth`, Next.js server không biết người dùng là ai. `RequireAuth` ở layout client lo việc chuyển hướng; quyền thật luôn do backend kiểm (`401`, `403`, đơn người khác → `404`).
+- Next.js đặt header `Content-Security-Policy` trong `next.config.ts` (G8.01 mục 6.4); không dùng `dangerouslySetInnerHTML` với dữ liệu người dùng.
+
+### 6.6. Xử lý lỗi
+
+| Lỗi | Xử lý ở đâu | Người dùng thấy gì |
+|---|---|---|
+| `422 validation-error` | Form: `errors[].field` → `setError(field)` | Lỗi đỏ dưới đúng ô |
+| `409 out-of-stock`, `409 cart-empty` | Component gọi mutation, theo `problem.type` | Thông báo cụ thể, giỏ được tải lại |
+| `401` | `api-client.ts`: refresh một lần, thất bại → xóa phiên, chuyển tới `/login?next=` | Trang đăng nhập |
+| `403` | `RequireAuth` / trang | Trang "Không có quyền" |
+| `404` | Server Component gọi `notFound()` | `not-found.tsx` |
+| Lỗi khi render một phần trang | Error boundary tạo bằng `catchError` (`next/error`), có nút `retry()`; **không** `try/catch` quanh JSX hay quanh `fetch` (nuốt tín hiệu nội bộ của Next.js) | Báo lỗi tại chỗ, phần còn lại của trang vẫn chạy |
+| `500`, mất mạng | `error.tsx`, toast | "Có lỗi xảy ra", kèm `requestId` để báo lỗi (G7.01) |
+
+Văn bản hiển thị cho từng `problem.type` nằm ở một chỗ: `lib/problem-messages.ts`. Frontend không hiển thị nguyên `detail` của server cho lỗi `500`.
+
+### 6.7. Test frontend
+
+| Tầng | Công cụ | Test gì |
+|---|---|---|
+| Hàm thuần | Vitest | `merge-guest-cart`, `product-filters`, `format`, schema Zod |
+| Component | Vitest + Testing Library + **MSW** | Chọn size, thêm vào giỏ, form checkout hiện lỗi 422 đúng ô |
+| Kiến trúc | `eslint-plugin-boundaries` | Luật phụ thuộc mục 6.3 |
+| Hợp đồng | `gen:api` + `tsc --noEmit` trên CI | Kiểu frontend khớp OpenAPI của backend |
+| E2E | Playwright, backend thật (Docker Compose) | 3–5 hành trình chính, có viewport mobile |
+
+Chi tiết: [test-strategy.md](test-strategy.md).
+
+---
+
+## 7. Các quyết định sẽ cần ADR (chưa viết, viết khi tới lúc)
+
+| Khi nào | Quyết định | Phương án sẽ so sánh |
+|---|---|---|
+| US-05 | Cách chống bán vượt tồn kho | `UPDATE` có điều kiện vs optimistic (`@Version`) vs pessimistic (`SELECT ... FOR UPDATE`), có test đồng thời đo thật |
+| US-07 | Lưu ảnh | Cloudinary vs MinIO vs đĩa cục bộ |
+| Bản 3 | Deploy ở đâu | Render/Railway vs VPS + Docker vs cloud lớn |
+
+Các thành phần như Nginx, Redis, message queue, read replica chưa có ở đây là **cố ý**; khi nào thêm và vì sao: [evolution.md](evolution.md).
